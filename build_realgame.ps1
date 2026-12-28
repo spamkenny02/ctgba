@@ -39,6 +39,10 @@ try {
     }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -include "include/gba_battle_lines.h" -c "../ct/src/btlgfx/btlgfx_screen_state.c" -o "build/btlgfx_screen_state.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_btlgfx.a build/btlgfx_screen_state.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     foreach ($windowSource in @("circle_window", "four_corner_window", "window_wipe")) {
         & $cc @cflags -include "include/gba_window_bounds.h" -c "../ct/src/system/$windowSource.c" -o "build/sys_obj/$windowSource.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

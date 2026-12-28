@@ -15,14 +15,23 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("elf", type=Path)
     parser.add_argument("--frames", type=int, default=440)
+    parser.add_argument("--require-battle", action="store_true",
+                        help="Require Battle framework entry and allocated line tables")
     args = parser.parse_args()
     probe = GbaProbe(args.rom, args.elf)
     try:
         chain = probe.syms["main_chain"]
+        saw_battle = False
         for frame in range(1, args.frames + 1):
             probe.gba.run(1)
             raw = probe.snapshot()
             kept = probe.read_u16(chain, raw)
+            framework = probe.framework_name(raw)
+            if framework.startswith("battle_frame_work"):
+                saw_battle = True
+                tables = probe.read_u32(probe.syms["line_tables"], raw)
+                if args.require_battle and not (0x02000000 <= tables < 0x02040000):
+                    raise SystemExit(f"Battle line tables missing at frame {frame}: {tables:#x}")
             if kept > 24:
                 pc, sp = probe.cpu_regs(raw)
                 print(json.dumps({
@@ -36,8 +45,13 @@ def main():
                     "pc": hex(pc), "sp": hex(sp),
                 }, indent=2))
                 raise SystemExit(1)
-        print(f"Flow count stayed within 24 through {args.frames} frames. "
-              "Battle entry and completion remain unverified.")
+        if args.require_battle and not saw_battle:
+            raise SystemExit(f"No Battle framework observed in {args.frames} frames")
+        print(f"Flow count stayed within 24 through {args.frames} frames.")
+        if args.require_battle:
+            print("Battle framework and EWRAM line tables observed. Victory/return unverified.")
+        else:
+            print("Battle entry and completion remain unverified.")
     finally:
         probe.close()
 

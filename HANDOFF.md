@@ -82,6 +82,12 @@ python tools/test_realgame.py
 
 ### Diagnostic Battle du 28 décembre, après d3c2a50
 
+Suite du diagnostic — `FieldPrepareBattle` instrumenté temporairement par `--wrap` confirme l'entrée dans `battle_frame_work.0` vers f1400 mGBA, avec un ennemi éligible sur trois ennemis actifs et un retour true. Les frames mGBA ne correspondent pas au compteur de boucle locale (la demande conditionnée par `frame == 360` arrive plus tard que f360 mGBA).
+
+Deuxième défaut corrigé — `btlgfx_screen_state.c` demandait 293 760 octets pour ses 4 320 lignes desktop, dépassant l'arène de 32 Ko. `include/gba_battle_lines.h` préserve les déclarations partagées puis borne les tables privées à 224 lignes, soit 15 232 octets. Le build recompile cet objet et actualise libct_btlgfx.a. À f1600, le diagnostic constate `battle_frame_work.0`, `line_tables = 0x02000000`, `s_arena_used = 15232`, `main_chain.kept = 10`. Capture `diag_btl_lines_f1600.png` inspectée — décor Canyon présent, combattants et fenêtre ATB pas encore visibles. Pas de preuve de victoire/retour Field.
+
+Régression principale après ce correctif — ROM 16 785 260 octets, header 0x96/checksum 0xF0, EWRAM libre 2 228 octets, pile libre 5 144 octets, `[ALL PASS]`. Le diagnostic de Flow accepte maintenant `--require-battle` pour exiger l'observation du framework et de tables allouées en EWRAM, sans prétendre valider la victoire.
+
 Le diagnostic local `build/diag_btl_real.gba` corrompait `main_chain` à la frame 381, après la demande de combat. `main_chain.kept` passait à 32768 et son contenu ainsi que `battle_request` devenaient le motif `00800743`. Le LR lu dans le savestate pointait dans `WindowRoundDraw`.
 
 Cause identifiée dans `system/circle_window.c` — les producteurs de fenêtres parcouraient les lignes desktop -2048..2272, alors que le backend GBA fournit 256 entrées. `include/gba_window_bounds.h`, injecté seulement lors de la compilation des trois producteurs système, borne ces parcours à 0..223 (224 inclus pour le dernier bord). Les sources natives restent intactes.
