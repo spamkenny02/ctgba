@@ -1,0 +1,46 @@
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$devkitPro = if ($env:DEVKITPRO -and (Test-Path $env:DEVKITPRO)) { $env:DEVKITPRO } else { "D:\devkitPro" }
+$cc = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-gcc.exe"
+$objcopy = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-objcopy.exe"
+$size = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-size.exe"
+$gbafix = Join-Path $devkitPro "tools\bin\gbafix.exe"
+$libtoncInc = Join-Path $devkitPro "libtonc\include"
+$libtoncLib = Join-Path $devkitPro "libtonc\lib"
+
+$cflags = @(
+    "-mcpu=arm7tdmi", "-mtune=arm7tdmi", "-mthumb", "-mthumb-interwork",
+    "-O2", "-Wall", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
+    "-I$root\include", "-I$root\..\ct\src", "-I$libtoncInc", "-DDATA_ONLY"
+)
+
+$objs = @(
+    "build/real_main.o", "build/gba_state.o", "build/gba_video.o", "build/gba_input.o",
+    "build/gba_data.o", "build/gba_picture.o", "build/gba_core_bridge.o", "build/gba_native_stubs.o",
+    "build/gba_realgame_shims.o", "build/gba_field_rom.o", "build/gba_ui.o", "build/party_rom.o",
+    "build/gba_title_screen.o", "build/title_assets.o", "build/title_logo.o",
+    "build/gba_data_pack.o", "build/gba_data_index.o", "build/gba_datapack_rom.o",
+    "build/gba_music.o", "build/gba_sound_tables.o", "build/sound_rom.o",
+    "build/ct_flow.o", "build/ct_game.o",
+    "build/sys_obj/circle_window.o", "build/sys_obj/four_corner_window.o", "build/sys_obj/window_wipe.o",
+    "build/world_obj/text_codes.o", "build/world_obj/text_digits.o", "build/world_obj/text_glyphs.o",
+    "build/world_obj/text_inserts.o", "build/world_obj/text_reader.o", "build/world_obj/text_start.o",
+    "-Wl,--start-group",
+    "build/libct_field.a", "build/libct_battle.a", "build/libct_btlgfx.a", "build/libct_menu.a", "build/libct_world.a", "build/libct_scene.a", "build/libct_data.a",
+    "-Wl,--end-group"
+)
+
+Push-Location $root
+try {
+    foreach ($src in @("real_main", "gba_data_pack", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen")) {
+        & $cc @cflags -c "src/$src.c" -o "build/$src.o"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    & $cc "-specs=gba_ct.specs" -mthumb -mthumb-interwork "-Wl,-Map,build/ct_gba_realgame.map" @objs "-L$libtoncLib" -ltonc -lm -o build/ct_gba_realgame.elf
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $size build/ct_gba_realgame.elf
+    & $objcopy -O binary build/ct_gba_realgame.elf build/ct_gba_realgame.gba
+    & $gbafix build/ct_gba_realgame.gba
+} finally {
+    Pop-Location
+}

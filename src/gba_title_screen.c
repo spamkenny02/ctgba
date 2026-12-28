@@ -1,0 +1,211 @@
+/*
+ * gba_title_screen.c: Pixel-perfect Mode 1 Chrono Trigger Title Screen
+ * (hardware-rotated affine BG2 pendulum, exact SNES 'CHRONO' + 'TRIGGER' logo,
+ * official TITLE_MUSIC_ID = 0x30) using ZERO EWRAM!
+ */
+#include "gba_platform.h"
+#include "gba_ui.h"
+#include "title_assets.h"
+#include "title_logo.h"
+#include <string.h>
+#include <tonc.h>
+
+extern void gba_music_play(u8 song_id);
+extern void gba_music_mix_frame(void);
+
+#define TITLE_MUSIC_ID 0x30u
+
+static void hide_all_oam(void)
+{
+    for (u32 i = 0; i < 128u; i++) {
+        oam_mem[i].attr0 = ATTR0_HIDE;
+    }
+}
+
+static void draw_title_parts(u32 *oam_idx, const TitleLogoPart *parts, u32 count, s16 ax, s16 ay)
+{
+    for (u32 i = 0; i < count && *oam_idx < 128u; i++) {
+        const TitleLogoPart *pt = &parts[i];
+        s16 ox = (s16)(ax + pt->x);
+        s16 oy = (s16)(ay + pt->y);
+        u16 pal = (u16)(pt->flags & 7u);
+        u16 hf  = (pt->flags & 0x10u) ? ATTR1_HFLIP : 0u;
+        u16 vf  = (pt->flags & 0x20u) ? ATTR1_VFLIP : 0u;
+        u32 idx = (*oam_idx)++;
+        oam_mem[idx].attr0 = (u16)((oy & 0x00FF) | ATTR0_SQUARE | ATTR0_4BPP);
+        oam_mem[idx].attr1 = (u16)((ox & 0x01FF) | ATTR1_SIZE_8 | hf | vf);
+        oam_mem[idx].attr2 = (u16)((pt->tile & 0x03FFu) | ATTR2_PRIO(0) | ATTR2_PALBANK(pal));
+    }
+}
+
+static void build_affine_pendulum_bg2_zero_ram(void)
+{
+    u16 seen_key[256];
+    u8  tile8[64];
+    u8  map8[32u * 32u];
+    memset(map8, 0, sizeof(map8));
+
+    /* Clear tile 0 (transparent). */
+    dma3_fill(&tile_mem[1][0], 0u, 64u);
+
+    u8 next_idx = 1;
+    for (u32 r = 0; r < 27u; r++) {
+        for (u32 c = 0; c < 8u; c++) {
+            u16 se = title_pendulum_map[r * 32u + c];
+            u16 tid = se & 0x03FFu;
+            if (tid == 0u) { continue; }
+            u16 hf = (se >> 10) & 1u;
+            u16 vf = (se >> 11) & 1u;
+            u16 key = (u16)(tid | (hf << 10) | (vf << 11));
+            u8 out_id = 0;
+            for (u8 i = 1; i < next_idx; i++) {
+                if (seen_key[i] == key) { out_id = i; break; }
+            }
+            if (out_id == 0 && next_idx < 255u) {
+                out_id = next_idx++;
+                seen_key[out_id] = key;
+                const u8 *src = &title_picture_tiles_4bpp[tid * 32u];
+                for (u32 py = 0; py < 8u; py++) {
+                    u32 sy = vf ? (7u - py) : py;
+                    for (u32 px = 0; px < 8u; px++) {
+                        u32 sx = hf ? (7u - px) : px;
+                        u8 b = src[sy * 4u + (sx >> 1)];
+                        tile8[py * 8u + px] = (sx & 1u) ? (b >> 4) : (b & 0x0Fu);
+                    }
+                }
+                dma3_cpy((u8 *)&tile_mem[1][0] + (u32)out_id * 64u, tile8, 64u);
+            }
+            map8[r * 32u + (12u + c)] = out_id;
+        }
+    }
+    dma3_cpy(se_mem[24], map8, sizeof(map8));
+}
+
+static void set_pendulum_affine(s16 angle_bam, s16 pivot_scr_x, s16 pivot_scr_y, s16 tex_px, s16 tex_py)
+{
+    s32 cs = lu_cos((u16)angle_bam) >> 4;
+    s32 sn = lu_sin((u16)angle_bam) >> 4;
+    REG_BG2PA = (s16)cs;
+    REG_BG2PB = (s16)sn;
+    REG_BG2PC = (s16)-sn;
+    REG_BG2PD = (s16)cs;
+    REG_BG2X  = (tex_px << 8) - (cs * pivot_scr_x + sn * pivot_scr_y);
+    REG_BG2Y  = (tex_py << 8) - (-sn * pivot_scr_x + cs * pivot_scr_y);
+}
+
+static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor)
+{
+    static const s16 g_goals[5] = { 103, 119, 134, 154, 169 };
+    const s16 x_shift = -8;
+    const s16 rest_y = 66;
+    const s16 emblem_rest_x = 48;
+    const s16 emblem_rest_y = 32;
+
+    s32 amp = (tick < 220u) ? (s32)(4800 - (tick * 4400) / 220) : 320;
+    s16 angle = (s16)((lu_cos((u16)(tick * 520u)) * amp) >> 12);
+    s16 piv_x = (tick < 72u) ? (s16)(96 - ((tick * 56) / 72)) : 40;
+    set_pendulum_affine(angle, piv_x, -28, 128, -28);
+
+    if (tick < 48u) {
+        REG_DISPCNT &= (u16)~DCNT_BG0;
+    } else {
+        REG_DISPCNT |= DCNT_BG0;
+        s16 word_scroll_x = 0;
+        if (tick < 88u) {
+            s32 rem = 88 - (s32)tick;
+            word_scroll_x = (s16)(-(rem * rem) / 40);
+        }
+        gba_video_set_scroll(0, word_scroll_x, 0);
+    }
+
+    s16 ex = emblem_rest_x, ey = emblem_rest_y;
+    if (tick < 48u) {
+        s32 rem = 48 - (s32)tick;
+        ex = (s16)(emblem_rest_x + (rem * 3) / 2);
+        ey = (s16)(emblem_rest_y - (rem * rem) / 96);
+    }
+
+    u32 oam_idx = 0;
+    draw_title_parts(&oam_idx, title_emblem_parts, TITLE_EMBLEM_COUNT, ex, ey);
+    if (tick >= 48u) {
+        draw_title_parts(&oam_idx, title_line_parts, TITLE_LINE_COUNT,
+                         (s16)(emblem_rest_x + 2), (s16)(emblem_rest_y + 42));
+    }
+
+    for (u32 g = 0; g < TITLE_GROUP_COUNT; g++) {
+        s32 start_x = 90;
+        s32 gx = start_x + (((s32)tick * (s32)gba_title_group_speeds[g]) >> 4);
+        if (gx > g_goals[g]) { gx = g_goals[g]; }
+        draw_title_parts(&oam_idx,
+                         &title_group_parts[title_group_starts[g]],
+                         title_group_counts[g],
+                         (s16)(gx + x_shift), rest_y);
+    }
+    for (u32 i = oam_idx; i < 128u; i++) {
+        oam_mem[i].attr0 = ATTR0_HIDE;
+    }
+
+    if (show_menu) {
+        gba_ui_title_menu(has_save, cursor);
+    } else {
+        gba_ui_clear();
+    }
+}
+
+bool gba_run_title_screen(void)
+{
+    hide_all_oam();
+    REG_DISPCNT = DCNT_MODE1 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ | DCNT_OBJ_1D;
+    REG_BG0CNT  = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_32x32 | BG_PRIO(1);
+    REG_BG2CNT  = BG_CBB(1) | BG_SBB(24) | BG_AFF_32x32 | BG_PRIO(2);
+    gba_ui_init();
+    REG_BG1CNT  = BG_CBB(2) | BG_SBB(22) | BG_4BPP | BG_REG_32x32 | BG_PRIO(0);
+    gba_video_set_scroll(1, 0, 0);
+    REG_BG1HOFS = 0;
+    REG_BG1VOFS = 0;
+    REG_BG2CNT  = BG_CBB(1) | BG_SBB(24) | BG_AFF_32x32 | BG_PRIO(2);
+
+    dma3_cpy(&tile_mem[0][0], title_picture_tiles_4bpp, TITLE_TILES_BYTES);
+    dma3_fill(se_mem[28], 0u, 32u * 32u * sizeof(u16));
+    dma3_cpy(&se_mem[28][9u * 32u], title_word_map, TITLE_WORD_CELLS * sizeof(u16));
+    build_affine_pendulum_bg2_zero_ram();
+
+    dma3_cpy(&tile_mem[4][0], title_logo_tiles_4bpp, TITLE_LOGO_TILES_BYTES);
+    dma3_cpy(&pal_obj_mem[0], title_logo_pal_bgr15, TITLE_LOGO_PAL_COUNT * sizeof(u16));
+    for (u16 i = 0; i < TITLE_PAL_COUNT && i < 240u; i++) {
+        gba_video_set_bg_palette(i, title_palette_bgr15[i]);
+    }
+    gba_video_set_bg_palette(0, RGB15(0, 0, 0));
+    gba_video_set_brightness(15);
+    gba_music_play(TITLE_MUSIC_ID);
+
+    u16 tick = 0;
+    bool show_menu = false;
+    extern bool gba_save_exists(void);
+    bool has_save = gba_save_exists();
+    u8 cursor = 0;
+    for (;;) {
+        VBlankIntrWait();
+        u16 hit = (u16)(gba_input_poll(), gba_input_pressed());
+        if (tick >= 96u || (hit & (KEY_UP | KEY_DOWN | KEY_B))) {
+            show_menu = true;
+        }
+        if (show_menu && has_save && (hit & (KEY_UP | KEY_DOWN))) {
+            cursor ^= 1u;
+        }
+        if (hit & (KEY_A | KEY_START)) {
+            if (!show_menu && tick < 96u) {
+                tick = 96u;
+                show_menu = true;
+            } else {
+                break;
+            }
+        }
+        update_title_anim(tick++, show_menu, has_save, cursor);
+        gba_music_mix_frame();
+        gba_video_vblank_flush();
+    }
+    gba_ui_clear();
+    hide_all_oam();
+    return has_save && cursor == 1u;
+}

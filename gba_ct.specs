@@ -1,0 +1,8 @@
+%include <sync-none.specs>
+
+*link:
++ -T C:/Users/UniKennY/.gemini/antigravity/brain/93d093ba-6914-4d12-b0ab-fdb0c7856311/scratch/chronotrigger/native/gba/gba_cart_ct.ld%s --gc-sections --no-warn-rwx-segments
+
+*startfile:
+gba_crt0%O%s crti%O%s crtbegin%O%s
+

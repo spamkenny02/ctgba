@@ -1,0 +1,95 @@
+# Handoff — Chrono Trigger GBA (`native/gba`)
+
+Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
+
+> **Important** : Ce dépôt ne contient **aucune ROM protégée** (`Chrono Trigger (USA).sfc`), **aucun `ct_gamedata.bin`**, **aucun `build/`**, **aucun `.gba`**. Tout le code de portage vit dans `native/gba/` avec **0 modification** de `native/ct/` ou `src/ct/`.
+
+---
+
+## 1. Environnement local requis (reconstruire depuis zéro)
+- **Dépôt source de référence** : cloner `https://github.com/jeff-strutb/chronotrigger`, puis placer ce dossier dans `chronotrigger/native/gba/` (ou utiliser `native/gba` tel quel dans le clone).
+- **ROM légale** : `references/Chrono Trigger (USA).sfc` (fournie par l'utilisateur).
+- **Toolchain** : `devkitARM` + `libtonc` + `gbafix` (`D:\devkitPro`).
+- **Tests headless** : Python 3 + `build/emu/mgba_libretro.dll` (voir `tools/headless_test.py`).
+- **Émulateur GUI** : mGBA (`D:\mGBA-0.10.5-win32\mGBA.exe`).
+
+### Commandes de build et de test (Windows PowerShell 5.1)
+```powershell
+cd native\gba
+# Génère le pack zéro-copie ct_gamedata.bin (31/31 modules, 420 sections, 13.66 MB) :
+python tools/pack_gba_data.py
+# Compile et lie la ROM unifiée (0 warning / 0 erreur) :
+powershell -ExecutionPolicy Bypass -File build_realgame.ps1
+# Lance la suite de non-régression headless (header, taille, RAM/pile, Title, Field, dialogue) :
+$env:PYTHONIOENCODING='utf-8'
+python tools/test_realgame.py
+```
+
+---
+
+## 2. État exact vérifié (`build/ct_gba_realgame.gba`)
+- **Toutes les `7 / 7` bibliothèques `native/ct` linkées (`413` objets, 0 stub de gameplay)** :
+  `libct_field.a` (`83`), `libct_battle.a` (`54`), `libct_btlgfx.a` (`92`), `libct_menu.a` (`55`), `libct_world.a` (`60`), `libct_scene.a` (`33`, compacté via `src/gba_scene_compact.c`), `libct_data.a` (`36`), `text_*.o` (`6`), `sys_obj` (`3`).
+- **Pack de données zéro-copie (`ct_gamedata.bin`)** : `31 / 31` modules, `32 / 32` `data_bind_*()`, `420` sections alignées 4 octets (`13,66 MB`). `side_set_of_place` pointé sur `s_no_sides[512]` (`0xFF`, `PLACE_HAS_NO_SIDES`).
+- **Taille & validité** : `16 783 084 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
+- **Budget RAM GBA (vérifié automatiquement par `tools/test_realgame.py` via `arm-none-eabi-nm`)** :
+  - `EWRAM` : `0x02000000..0x0203F74C` (**`2 228 B` libres** sous `0x02040000`).
+  - `IWRAM` : `__data_end__ = 0x03006AD8` (**`5 160 B` de pile libre** sous `__sp_usr = 0x03007F00`).
+- **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (`Title RMS ~301`, `FieldRunPlace RMS ~3648`, avancement dialogue via `A`).
+
+---
+
+## 3. Ce qui a été validé en live dans mGBA headless
+
+| Moteur | État | Détails clés |
+|---|---|---|
+| **Écran titre (`gba_title_screen.c`)** | Validé | Mode 1, pendule affine hardware (`BG2`), logo `CHRONO TRIGGER`, aiguilles dorées, musique `0x30`, détection auto **`CTS1` SRAM** (`> NOUVELLE / CONTINUER`), `CONTINUER` branché sur `MenuSaveCheck(slot) == 0` / `MenuSaveRead(slot)`. |
+| **Field (`GameMain` / `FieldRunPlace`)** | Validé | `Place 1` (`Crono's House 1F`) : décor complet, vrais sprites `field_figures` (`Crono`, `Mom`, `Cat`) triés en Y avec `hflip` individuel par tuile, dialogue proportionnel `BG2`, marche libre, musique *Peaceful Days*. |
+| **Menu (`MenuOpen`)** | Validé (`60 FPS`) | `MENU_NAMING` (clavier complet, curseur OAM `16×16` décomposé `2D→1D`, saisie `AA`, validation `START`, réinsertion dynamique `"MOM: That's right, AA!"`) et `MENU_MAIN` via `L+R` (`LV 1`, `HP 70/70`, `MP 8/8`, `Lightning`, équipement, 6 icônes, fade-out `B`, `FieldComeBackFromMenu()` avec `field_state.o` préservé). |
+| **World (`WorldRun`, `1000 AD`)** | Live (à peaufiner) | Streamer zéro-RAM `gba_world_stream_layers()` + `gba_world_stream_reset()` : affiche le **Château de Guardia**, forêts, montagnes, océan et village de Truce (`RMS = 2910.8`). **Découverte clé** : `BG0` seul est **propre** (château/forêts/Truce), c'est la couche `BG1` / un marqueur rouge central `oam_mem` qui reste à ajuster. |
+| **Battle (`BattleRun` / `btlgfx`)** | Live (à intégrer) | Tourne sans crash (`RMS = 4168.4`). `open_battle()` s'affiche par-dessus le fond du `Field`. `hide_all_oam()` ajouté sur transition `cur_fw != last_fw` pour supprimer les sprites résiduels. |
+| **Scene (`SceneRun(SCENE_FUTURE)`)** | Live (à peaufiner) | Boucle stable dans `VBlankIntrWait` (`PC = 0x000001f8`, `SP = 0x03007dec`, `RMS = 2164.5`) sur `libct_scene.a` compacté (`gba_scene_compact.c`). |
+
+---
+
+## 4. Architecture & choix techniques clés (`native/gba/`)
+- **Surcouches headers (0 edit `native/ct/`)** :
+  - `include/system/flow.h` : `FLOW_DEPTH = 24`, `FLOW_KEEP = 64` (`-69,4 KB` EWRAM).
+  - `include/world/world_objects.h` : `WORLD_OBJECTS = 64` (`-180,0 KB` EWRAM).
+- **Compactage `libct_scene.a`** : `src/gba_scene_compact.c` (`679,7 KB → 12,9 KB` BSS, `-666,8 KB`).
+- **Linker script `gba_cart_ct.ld`** :
+  - `OVERLAY` EWRAM : `.ovl_field` (`map_layer_setup.o` rechargé par `FieldComeBackFromMenu()`) ∥ `.ovl_menu` ∥ `.ovl_world` ∥ `.ovl_scene`.
+  - `field_state.o` (`20,7 KB`) est **permanent** dans `.ewram_bss` (survit à `MenuOpen()`).
+  - `.data` de `scene_video.o`, `race_load.o`, `whirl_scene.o`, et **`libsysbase` `handles` (`4 KB`)** placés en `.ewram` (a fait passer la pile IWRAM libre de `1 072 B` à **`5 160 B`**).
+- **Dispatch unifié des 5 moteurs (`src/real_main.c` & `src/gba_picture.c`)** :
+  - `FieldFrameWork`, `MenuFrameWork`, `WorldFrameWork`, `BattleGfxFrameWork`, `SceneFrameWork`.
+  - `is_pic_mode_active()` couvre `menu_sprite_tiles`, `world_sprite_tiles`, `battle_sprite_tiles`, `scene_sprite_tiles`.
+  - Tuiles 2bpp `LAYER_3` (`menu_front_tiles`, `world_layer_3_tiles`, `effect_layer_tiles`, `scene_over_tiles`) routées vers `CBB 2 / BG2`.
+  - Décomposition OAM `16×16` SNES `2D→1D` (`[t, t+1, t+16, t+17]`) + inversion de priorité GBA (`3 - prio`) + support tailles `8/16/32`.
+  - `picture_lines()` ne fait plus de `memset` à chaque appel (corrigeait un goulot d'étranglement de `820 KB/frame` qui bloquait les menus à `~10 FPS`).
+- **Sauvegarde SRAM multi-slots (`src/gba_core_bridge.c`)** :
+  - Bus 8 bits `0x0E000000` avec en-tête `CTS1` + taille : `game1.sav` (`0x0100`), `game2.sav` (`0x0900`), `game3.sav` (`0x1100`), `common.sav` (`0x1900`).
+  - `quick_save_return()` (`src/gba_native_stubs.c`) préserve `game.arrival` / `game.march` / `game.story` si `game.begun == true`.
+  - `typing_next()` retourne `0` (retournait `-1`, ce qui provoquait une boucle infinie dans `MenuNameStep()`).
+- **Astuce PowerShell 5.1** : `build_realgame.ps1` doit inclure `gba_native_stubs` dans sa boucle `foreach` (déjà corrigé). Ne jamais utiliser `&&` / `||` en PowerShell 5.1.
+- **Astuce debug `mgba_libretro.dll`** : toujours définir `retro_get_memory_data.restype = ctypes.c_void_p`. Le `PC/LR/SP` ARM7TDMI se lit directement à l'offset `0x20 + 52` d'un `retro_serialize()`.
+
+---
+
+## 5. Feuille de route pour le prochain LLM
+1. **Finaliser `WorldRun()` (`1000 AD`)** :
+   - Le test `BG0 seul` (`world_bg0_only.png`) montre que `BG0` (`Guardia Castle`, forêts, Truce) est propre.
+   - Vérifier la couche `BG1` (`layer 1` : océan / côte / sol) et l'alignement `scroll_x/scroll_y` / `first_tile` dans `gba_world_stream_layers()` (`src/gba_picture.c`).
+   - Identifier l'origine du petit marqueur carré rouge central (vérifier `oam_mem` / `picture.sprites[]` en mode `World`).
+   - Tester la sortie réelle `Crono's House 1F → World Map` (contourner Mom et le chat qui bloquent la trajectoire scriptée sud dans le test headless).
+2. **Finaliser `BattleRun()` (`btlgfx` + ATB)** :
+   - Tester un vrai déclenchement `Field → Battle → Field` (pour conserver `screen_colours` et le décor de la salle sous `BattleRun()`).
+   - Vérifier les sprites combattants, la fenêtre ATB (`effect_layer_tiles` sur `BG2`), les commandes Attaquer / Tech / Objet, la victoire et le retour propre en `Field`.
+3. **Finaliser `SceneRun()`** :
+   - Vérifier la luminosité (`scene_light` / `picture.brightness`) et le chargement `scene_tiles` pour `SCENE_FUTURE`, `SCENE_WARP`, `SCENE_TITLE`.
+   - Remplacer si besoin les stubs compacts de `warp` et `flight_lamps` dans `src/gba_scene_compact.c`.
+4. **Validation SRAM bout en bout** :
+   - Tester `SAVE` depuis `MENU_MAIN` → redémarrage → sélection de `CONTINUER` sur l'écran titre → restauration exacte du lieu et des stats.
+5. **Playthrough de bout en bout** :
+   - Garder `tools/test_realgame.py` au vert (`[ALL PASS]`) après chaque changement.
+   - Valider la progression Chapitre 1 et les chapitres suivants jusqu'à la fin.

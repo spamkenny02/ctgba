@@ -1,0 +1,108 @@
+/*
+ * gba_native_stubs.c: Minimal GBA platform implementations for the last ~22
+ * desktop/touch/movie/language symbols referenced across all 416 unmodified
+ * native/ct object files (field + world + battle + btlgfx + scene + menu + data).
+ */
+#include "gba_platform.h"
+#include "video/picture.h"
+#include "video/view.h"
+#include "system/game.h"
+#include "system/system.h"
+#include <math.h>
+#include <string.h>
+
+View view = { .margin = 0, .margin_rows = 0 };
+
+static const FrameWork *s_cur_framework;
+
+const FrameWork *system_frame_work(const FrameWork *work)
+{
+    const FrameWork *prev = s_cur_framework;
+    s_cur_framework = work;
+    return prev;
+}
+
+const FrameWork *system_frame_work_now(void) { return s_cur_framework; }
+void system_restart(void) {}
+void quick_save_return(void)
+{
+    /* Preserve loaded saves and custom starting arrivals when game.begun is already true. */
+    if (game.begun) {
+        return;
+    }
+    extern const u8 first_layout[];
+    memcpy(game.settings.buttons, first_layout, sizeof(game.settings.buttons));
+    game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = 1u /* FACE_DOWN */ };
+    for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
+    game.march[0] = CRONO;
+    game.story[0] = 0;
+}
+
+void MoviePlay(unsigned number) { (void)number; }
+
+bool controls_can_change(void) { return false; }
+
+/* Language switching (English-only GBA cartridge) */
+bool language_may_change(void) { return false; }
+void language_change(bool to_japanese) { (void)to_japanese; }
+void language_name_given(unsigned character) { (void)character; }
+void language_names_begin(void) {}
+void language_names_fit(void) {}
+
+/* Touch/keyboard stubs (GBA has physical buttons only) */
+bool touch_shows(void) { return false; }
+int  touch_choice(void) { return -1; }
+int  touch_column_beside_stick(void) { return 0; }
+bool touch_point(int *x, int *y) { (void)x; (void)y; return false; }
+bool touch_spot_held(unsigned spot) { (void)spot; return false; }
+void touch_asked_spots(const void *spots, unsigned count) { (void)spots; (void)count; }
+void touch_script_asks(unsigned kind) { (void)kind; }
+void touch_script_deed(unsigned deed) { (void)deed; }
+const void *touch_text(const void *texts, u16 *number) { (void)number; return texts; }
+
+bool typing_needs_keyboard(void) { return false; }
+int  typing_next(void) { return 0; }
+void typing_switch_keyboard(void) {}
+
+/* Affine Figure helpers (video/picture.h) */
+Figure picture_figure(const TileSet *tiles, unsigned tile, unsigned wide, unsigned high,
+                      unsigned palette, float x, float y, float size, float turn)
+{
+    Figure f;
+    memset(&f, 0, sizeof(f));
+    f.tiles = tiles;
+    f.tile = (u16)tile;
+    f.wide = (u8)wide;
+    f.high = (u8)high;
+    f.first_colour = (u8)(128u + 16u * palette);
+    float hw = (float)(wide * 4u) * size;
+    float hh = (float)(high * 4u) * size;
+    float c = cosf(turn), s = sinf(turn);
+    float dx[4] = { -hw,  hw, -hw,  hw };
+    float dy[4] = { -hh, -hh,  hh,  hh };
+    for (int i = 0; i < 4; i++) {
+        f.corner[i].x = x + dx[i] * c - dy[i] * s;
+        f.corner[i].y = y + dx[i] * s + dy[i] * c;
+    }
+    return f;
+}
+
+static void swap_corner(Figure *f, int a, int b)
+{
+    float tx = f->corner[a].x, ty = f->corner[a].y;
+    f->corner[a].x = f->corner[b].x; f->corner[a].y = f->corner[b].y;
+    f->corner[b].x = tx; f->corner[b].y = ty;
+}
+
+void figure_flip(Figure *figure, bool across, bool down)
+{
+    if (figure == NULL) { return; }
+    if (across) {
+        swap_corner(figure, 0, 1);
+        swap_corner(figure, 2, 3);
+    }
+    if (down) {
+        swap_corner(figure, 0, 2);
+        swap_corner(figure, 1, 3);
+    }
+}

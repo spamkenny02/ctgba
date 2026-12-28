@@ -1,0 +1,14 @@
+build/
+*.gba
+*.sfc
+*.smc
+*.zip
+*.bin
+*.elf
+*.o
+*.a
+*.map
+*.dll
+*.sav
+__pycache__/
+*.pyc

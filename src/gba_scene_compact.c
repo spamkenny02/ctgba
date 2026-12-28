@@ -1,0 +1,132 @@
+/*
+ * gba_scene_compact.c: Compact GBA implementations for the 4 widescreen-heavy
+ * scene objects (warp.o 388 KB, scene_sprites.o 144 KB, flight_lamps.o 92 KB,
+ * scene_stars.o 48 KB -> ~6 KB total BSS), with zero edits to native/ct/.
+ */
+#include "gba_platform.h"
+#include "scene/scene_routines.h"
+#include "scene/scene_state.h"
+#include "video/picture.h"
+#include <string.h>
+
+/* ---- scene_sprites (GBA hardware limit: 128 OAM sprites instead of 2048) ---- */
+#define GBA_SCENE_SPRITES 128u
+static Sprite s_scene_lists[2][GBA_SCENE_SPRITES];
+static u16 s_drawn_count;
+static u8  s_drawn;
+
+void SceneSpriteAdd(Sprite sprite)
+{
+    if (s_drawn_count < GBA_SCENE_SPRITES) {
+        sprite.shown = true;
+        s_scene_lists[s_drawn][s_drawn_count++] = sprite;
+    }
+}
+
+void SceneSpritesClear(void)
+{
+    s_drawn_count = 0u;
+}
+
+void SceneSendSprites(void)
+{
+    unsigned count = s_drawn_count < GBA_SCENE_SPRITES ? s_drawn_count : GBA_SCENE_SPRITES;
+    memset(picture.sprites, 0, sizeof(picture.sprites));
+    memcpy(picture.sprites, s_scene_lists[s_drawn], count * sizeof(Sprite));
+    picture.side_sprites = NULL;
+    picture.side_sprite_count = 0u;
+    s_drawn ^= 1u;
+    SceneSpritesClear();
+}
+
+void SceneDrawPart(const ScenePart *part, int x, int y)
+{
+    (void)part; (void)x; (void)y;
+}
+
+void SceneDrawParts(ScenePartList list, int x, int y)
+{
+    (void)list; (void)x; (void)y;
+}
+
+void SceneDrawNumber(u16 number, int x, int y)
+{
+    (void)number; (void)x; (void)y;
+}
+
+const u8 *SceneTextDraw(const u8 *text, u8 *column, u8 *line, u16 first_tile, u8 palette)
+{
+    (void)column; (void)line; (void)first_tile; (void)palette;
+    return text;
+}
+
+/* ---- scene_stars (128 stars, original SNES count, instead of 8192) ---- */
+#define GBA_STARS 128u
+typedef struct GbaStar { s16 across, down; u8 depth; } GbaStar;
+static GbaStar s_stars[GBA_STARS];
+static bool s_stars_behind;
+
+static u16 gba_star_rand(void)
+{
+    static u32 seed = 0x13572468u;
+    seed = seed * 1103515245u + 12345u;
+    return (u16)(seed >> 16);
+}
+
+void SceneStarsScatter(void)
+{
+    for (u32 i = 0; i < GBA_STARS; i++) {
+        s_stars[i].across = (s16)gba_star_rand();
+        s_stars[i].down   = (s16)gba_star_rand();
+        s_stars[i].depth  = (u8)(gba_star_rand() & 0x7Fu);
+    }
+    s_stars_behind = false;
+}
+
+void SceneStarsBehind(void)
+{
+    s_stars_behind = true;
+}
+
+void SceneStarsMove(void)
+{
+    for (u32 i = 0; i < GBA_STARS; i++) {
+        int d = (int)s_stars[i].depth - 1;
+        if (d < 0) {
+            d += 128;
+            s_stars[i].across = (s16)gba_star_rand();
+            s_stars[i].down   = (s16)gba_star_rand();
+        }
+        s_stars[i].depth = (u8)d;
+    }
+}
+
+void SceneStarsDraw(void)
+{
+    for (u32 i = 0; i < GBA_STARS; i++) {
+        int sx = GBA_SCREEN_WIDTH / 2 + (s_stars[i].across >> 9);
+        int sy = GBA_SCREEN_HEIGHT / 2 + (s_stars[i].down >> 9);
+        if (sx >= 0 && sx < GBA_SCREEN_WIDTH && sy >= 0 && sy < GBA_SCREEN_HEIGHT) {
+            Sprite sp;
+            memset(&sp, 0, sizeof(sp));
+            sp.x = (s16)sx;
+            sp.y = (s16)sy;
+            sp.tile = 0x60u;
+            sp.palette = 1u;
+            sp.priority = s_stars_behind ? 3u : 1u;
+            SceneSpriteAdd(sp);
+        }
+    }
+}
+
+/* ---- flight_lamps (compact placeholder until Mode 2 night flight renderer) ---- */
+void FlightLampsShow(void) {}
+
+/* ---- warp (compact placeholder until Mode 2 affine time-tunnel renderer) ---- */
+void SceneWarpSetUp(void) {}
+void SceneWarpWindow(void) {}
+void SceneWarpColumns(void) {}
+void SceneWarpSendColumns(void) {}
+void SceneWarpColoursOut(void) {}
+void SceneWarpColoursBack(void) {}
+void SceneWarpColoursLast(void) {}

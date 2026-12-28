@@ -1,0 +1,408 @@
+/*
+ * gba_picture.c: Zero-RAM direct-VRAM GBA hardware backend for
+ * native/ct/src/video/picture.h.
+ *
+ * Instead of allocating multi-MB desktop TileSet/TileMap arrays in EWRAM,
+ * tiles and map cells stream directly into GBA hardware VRAM (0x06000000)
+ * using 16-bit halfword writes:
+ *   - BG0 (LAYER_1) map: SBB 28..31 (64x64)
+ *   - BG1 (LAYER_2) map: SBB 24..27 (64x64)
+ *   - Ground tiles:      CBB 0..1   (1024 4bpp tiles = 32 KB)
+ *   - Sprite tiles:      CBB 4      (1024 4bpp tiles = 32 KB)
+ */
+#include "video/picture.h"
+#include "world/world_map.h"
+#include "gba_platform.h"
+#include <string.h>
+#include <tonc.h>
+
+Picture picture;
+
+static s32 s_line_buf[SCREEN_LINES];
+/* Share unused desktop HDMA/line-window scratch buffers in IWRAM (-8 KB EWRAM). */
+static union {
+    WindowEdge win_edges[2][256];
+    WindowRow  win_rows[2][256];
+    GroundEdge ground_edges[256];
+} s_line_scratch;
+
+/* Scratch tile/cells for out-of-range wide-screen side tiles (never displayed on 240x160). */
+static Tile s_scratch_tile[4];
+static Cell s_scratch_cells[64];
+static TileMap *s_map_at_map;
+static u32 s_map_at_x, s_map_at_y;
+
+extern TileSet menu_front_tiles;
+extern TileSet menu_sprite_tiles;
+extern TileSet world_layer_3_tiles;
+extern TileSet world_sprite_tiles;
+extern TileSet effect_layer_tiles;
+extern TileSet battle_sprite_tiles;
+extern TileSet scene_over_tiles;
+extern TileSet scene_sprite_tiles;
+
+static bool is_pic_mode_active(void)
+{
+    return picture.sprite_tiles == &menu_sprite_tiles ||
+           picture.sprite_tiles == &world_sprite_tiles ||
+           picture.sprite_tiles == &battle_sprite_tiles ||
+           picture.sprite_tiles == &scene_sprite_tiles;
+}
+
+/* Native dialogue letter tiles (field_over_tiles[0x100..0x1FF] = 4 lines x 2 rows x 32 cols). */
+#define CT_TEXT_FIRST  0x100u
+#define CT_TEXT_COUNT  256u
+#define CT_TEXT_VRAM   64u
+static Tile s_over_letters[CT_TEXT_COUNT];
+
+static inline u16 gba_cell_se(const Cell *c, u16 first_tile)
+{
+    u16 tid = (u16)((c->tile + first_tile) & 0x03FFu);
+    return (u16)(tid |
+                 ((u16)(c->hflip & 1u) << 10) |
+                 ((u16)(c->vflip & 1u) << 11) |
+                 ((u16)(c->palette & 0x0Fu) << 12));
+}
+
+static void write_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
+{
+    if (t >= 1024u) { return; }
+    const u8 *dots = &tile->dots[0][0];
+    u16 *dst = (u16 *)&tile_mem[cbb][t];
+    for (u32 i = 0; i < 64u; i += 4u) {
+        u16 p0 = (u16)((dots[i + 0] & 0x0Fu) | ((dots[i + 1] & 0x0Fu) << 4));
+        u16 p1 = (u16)((dots[i + 2] & 0x0Fu) | ((dots[i + 3] & 0x0Fu) << 4));
+        dst[i >> 2] = (u16)(p0 | (p1 << 8));
+    }
+}
+
+static void write_text_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
+{
+    if (t >= 1024u) { return; }
+    const u8 *dots = &tile->dots[0][0];
+    u16 *dst = (u16 *)&tile_mem[cbb][t];
+    for (u32 i = 0; i < 64u; i += 4u) {
+        /* Shift 0..3 -> 1..4 so pixel 0 becomes opaque Chrono deep blue inside the window box. */
+        u16 p0 = (u16)(((dots[i + 0] & 0x03u) + 1u) | (((dots[i + 1] & 0x03u) + 1u) << 4));
+        u16 p1 = (u16)(((dots[i + 2] & 0x03u) + 1u) | (((dots[i + 3] & 0x03u) + 1u) << 4));
+        dst[i >> 2] = (u16)(p0 | (p1 << 8));
+    }
+}
+
+static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 first_tile)
+{
+    if (sbb_base == 22u) {
+        /* BG2 is 32x32 (1 screenblock) so never overflow into BG1 at SBB 24. */
+        if (x >= 32u || y >= 32u) { return; }
+        se_mem[22u][y * 32u + x] = gba_cell_se(cell, first_tile);
+        return;
+    }
+    if (picture.sprite_tiles == &world_sprite_tiles) {
+        /* World maps are 128x128 tiles; wrap cleanly onto GBA 64x64 screenblocks. */
+        x &= 63u;
+        y &= 63u;
+    } else if (x >= 64u || y >= 64u) {
+        return;
+    }
+    u32 sb = sbb_base + (y >> 5) * 2u + (x >> 5);
+    se_mem[sb][(y & 31u) * 32u + (x & 31u)] = gba_cell_se(cell, first_tile);
+}
+
+static u32 tileset_cbb(const TileSet *set)
+{
+    if (set == picture.sprite_tiles) { return 4u; }
+    return 0u; /* ground tiles live in CBB 0..1 */
+}
+
+static u32 tilemap_sbb(const TileMap *map)
+{
+    if (map == picture.layer[LAYER_1].map) { return 28u; }
+    if (map == picture.layer[LAYER_2].map) { return 24u; }
+    if (map == picture.layer[LAYER_3].map) { return 22u; }
+    return 0u;
+}
+
+Tile *tile_at(TileSet *set, u32 tile)
+{
+    if (set != NULL && set->colours == 4u &&
+        tile >= CT_TEXT_FIRST && tile < (CT_TEXT_FIRST + CT_TEXT_COUNT)) {
+        return &s_over_letters[tile - CT_TEXT_FIRST];
+    }
+    (void)set;
+    (void)tile;
+    memset(&s_scratch_tile[0], 0, sizeof(s_scratch_tile[0]));
+    return &s_scratch_tile[0];
+}
+
+void tiles_changed(TileSet *set, u32 first, u32 count)
+{
+    if (set == NULL || count == 0u) { return; }
+    if (set->colours == 4u) {
+        u32 end = first + count;
+        u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
+        u32 hi = (end < (CT_TEXT_FIRST + CT_TEXT_COUNT)) ? end : (CT_TEXT_FIRST + CT_TEXT_COUNT);
+        for (u32 t = lo; t < hi; t++) {
+            u32 idx = t - CT_TEXT_FIRST;
+            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+        }
+    }
+    set->version++;
+}
+
+void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
+{
+    if (set == NULL || tiles == NULL || count == 0u) { return; }
+    if (set == &menu_front_tiles || set == &world_layer_3_tiles ||
+        set == &effect_layer_tiles || set == &scene_over_tiles) {
+        /* 2bpp layer-3 tiles live in CBB 2 (BG2) without overwriting CBB 0 ground/menu tiles. */
+        for (u32 i = 0; i < count && (first + i) < 512u; i++) {
+            write_tile_vram_4bpp(2u, first + i, &tiles[i]);
+        }
+        set->version++;
+        return;
+    }
+    /* Skip 2bpp layer-3 (4-colour) tiles so they never overwrite 4bpp CBB0 ground tiles. */
+    if (set->colours == 4u) { return; }
+    u32 cbb = tileset_cbb(set);
+    u32 max_tile = (cbb == 4u) ? 448u : 1024u;
+    for (u32 i = 0; i < count && (first + i) < max_tile; i++) {
+        write_tile_vram_4bpp(cbb, first + i, &tiles[i]);
+    }
+    set->version++;
+}
+
+void tiles_clear(TileSet *set, u32 first, u32 count)
+{
+    if (set == NULL || count == 0u) { return; }
+    if (set->colours == 4u) {
+        u32 end = first + count;
+        u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
+        u32 hi = (end < (CT_TEXT_FIRST + CT_TEXT_COUNT)) ? end : (CT_TEXT_FIRST + CT_TEXT_COUNT);
+        for (u32 t = lo; t < hi; t++) {
+            u32 idx = t - CT_TEXT_FIRST;
+            memset(&s_over_letters[idx], 0, sizeof(Tile));
+            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+        }
+        set->version++;
+        return;
+    }
+    u32 cbb = tileset_cbb(set);
+    Tile zero;
+    memset(&zero, 0, sizeof(zero));
+    for (u32 i = 0; i < count && (first + i) < 1024u; i++) {
+        write_tile_vram_4bpp(cbb, first + i, &zero);
+    }
+    set->version++;
+}
+
+Cell *map_at(TileMap *map, u32 x, u32 y)
+{
+    s_map_at_map = map;
+    s_map_at_x = x;
+    s_map_at_y = y;
+    return &s_scratch_cells[0];
+}
+
+void map_changed(TileMap *map, u32 y, u32 rows)
+{
+    if (map == NULL) { return; }
+    if (is_pic_mode_active() && map == s_map_at_map && y == s_map_at_y && rows == 1u) {
+        u32 sbb = tilemap_sbb(map);
+        if (sbb != 0u) {
+            u16 ft = 0u;
+            if (sbb == 28u)      { ft = picture.layer[LAYER_1].first_tile; }
+            else if (sbb == 24u) { ft = picture.layer[LAYER_2].first_tile; }
+            else if (sbb == 22u) { ft = picture.layer[LAYER_3].first_tile; }
+            u32 max_cols = (sbb == 22u) ? 32u : 32u;
+            for (u32 col = 0; col < max_cols && (s_map_at_x + col) < 64u; col++) {
+                write_cell_vram(sbb, s_map_at_x + col, y, &s_scratch_cells[col], ft);
+            }
+        }
+        s_map_at_map = NULL;
+    }
+    map->version++;
+}
+
+void map_put(TileMap *map, u32 x, u32 y, Cell cell)
+{
+    if (map == NULL) { return; }
+    u32 sbb = tilemap_sbb(map);
+    if (sbb != 0u) {
+        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile : picture.layer[LAYER_2].first_tile;
+        write_cell_vram(sbb, x, y, &cell, ft);
+    }
+    map->version++;
+}
+
+void map_fill(TileMap *map, u32 x, u32 y, u32 width, u32 height, Cell cell)
+{
+    if (map == NULL) { return; }
+    u32 sbb = tilemap_sbb(map);
+    if (sbb != 0u) {
+        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile : picture.layer[LAYER_2].first_tile;
+        for (u32 dy = 0; dy < height; dy++) {
+            for (u32 dx = 0; dx < width; dx++) {
+                write_cell_vram(sbb, x + dx, y + dy, &cell, ft);
+            }
+        }
+    }
+    map->version++;
+}
+
+GroundEdge *picture_ground(TileSet *tiles, TileMap *map, int first, int end)
+{
+    picture.ground.on = true;
+    picture.ground.tiles = tiles;
+    picture.ground.map = map;
+    picture.ground.first = (s16)first;
+    picture.ground.end = (s16)end;
+    return s_line_scratch.ground_edges;
+}
+
+void picture_ground_off(void) { picture.ground.on = false; }
+
+void picture_reset(void)
+{
+    memset(&picture, 0, sizeof(picture));
+    memset(s_line_buf, 0, sizeof(s_line_buf));
+    picture.off = true;
+    s_map_at_map = NULL;
+}
+
+static void flush_sprites_oam(void)
+{
+    u32 oam_slot = 0;
+    bool snes_2d_sprites = is_pic_mode_active();
+    for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
+        const Sprite *sp = &picture.sprites[i];
+        if (!sp->shown) { continue; }
+        u16 hf = sp->hflip ? ATTR1_HFLIP : 0u;
+        u16 vf = sp->vflip ? ATTR1_VFLIP : 0u;
+        /* SNES priority 3=front..0=back -> GBA priority 0=front..3=back. */
+        u16 prio = (u16)(3u - (sp->priority & 3u));
+        u16 pb = (u16)(sp->palette & 15u);
+        unsigned px = sp->large ? picture.sprite_large : picture.sprite_small;
+        if (snes_2d_sprites && px == 16u && oam_slot + 4u <= 128u) {
+            /* SNES 16-tile-wide sprite sheets: [t, t+1, t+16, t+17]. */
+            static const u16 k_off[4] = { 0u, 1u, 16u, 17u };
+            for (u32 q = 0; q < 4u; q++) {
+                s16 qx = (s16)(sp->x + (((q & 1u) ^ (sp->hflip ? 1u : 0u)) ? 8 : 0));
+                s16 qy = (s16)(sp->y + ((((q >> 1) & 1u) ^ (sp->vflip ? 1u : 0u)) ? 8 : 0));
+                oam_mem[oam_slot].attr0 = (u16)(((u16)qy & 0x00FFu) | ATTR0_SQUARE | ATTR0_4BPP);
+                oam_mem[oam_slot].attr1 = (u16)(((u16)qx & 0x01FFu) | ATTR1_SIZE_8 | hf | vf);
+                oam_mem[oam_slot].attr2 = (u16)(((sp->tile + k_off[q]) & 0x03FFu) |
+                                                ATTR2_PRIO(prio) |
+                                                ATTR2_PALBANK(pb));
+                oam_slot++;
+            }
+            continue;
+        }
+        u16 size_attr = (px >= 32u) ? ATTR1_SIZE_32 : ((px >= 16u) ? ATTR1_SIZE_16 : ATTR1_SIZE_8);
+        oam_mem[oam_slot].attr0 = (u16)(((u16)sp->y & 0x00FFu) | ATTR0_SQUARE | ATTR0_4BPP);
+        oam_mem[oam_slot].attr1 = (u16)(((u16)sp->x & 0x01FFu) | size_attr | hf | vf);
+        oam_mem[oam_slot].attr2 = (u16)((sp->tile & 0x03FFu) |
+                                        ATTR2_PRIO(prio) |
+                                        ATTR2_PALBANK(pb));
+        oam_slot++;
+    }
+    for (u32 i = oam_slot; i < 128u; i++) {
+        oam_mem[i].attr0 = ATTR0_HIDE;
+    }
+}
+
+static u16 s_world_last_bx[2] = { 0xFFFFu, 0xFFFFu };
+static u16 s_world_last_by[2] = { 0xFFFFu, 0xFFFFu };
+static u8  s_world_last_num = 0xFFu;
+
+void gba_world_stream_reset(void)
+{
+    s_world_last_bx[0] = 0xFFFFu;
+    s_world_last_bx[1] = 0xFFFFu;
+    s_world_last_by[0] = 0xFFFFu;
+    s_world_last_by[1] = 0xFFFFu;
+    s_world_last_num = 0xFFu;
+}
+
+void gba_world_stream_layers(void)
+{
+    if (world_records == NULL || world_big_tiles == NULL) { return; }
+    const WorldRecord *rec = &world_records[world_map.number];
+    for (u32 layer = 0; layer < 2u; layer++) {
+        u16 sx = (u16)picture.layer[layer].scroll_x;
+        u16 sy = (u16)picture.layer[layer].scroll_y;
+        u16 base_tx = (u16)(sx >> 3);
+        u16 base_ty = (u16)(sy >> 3);
+        if (world_map.number == s_world_last_num && base_tx == s_world_last_bx[layer] && base_ty == s_world_last_by[layer]) {
+            continue;
+        }
+        s_world_last_bx[layer] = base_tx;
+        s_world_last_by[layer] = base_ty;
+        u32 sbb = (layer == 0u) ? 28u : 24u;
+        const Cell (*bt)[4] = world_big_tiles[rec->big_tiles][layer];
+        u16 ft = picture.layer[layer].first_tile;
+        for (u32 dy = 0; dy < 22u; dy++) {
+            u32 ty = (base_ty + dy) % WORLD_ROWS;
+            u32 by = ty >> 1;
+            u32 qy = ty & 1u;
+            u32 vy = (base_ty + dy) & 63u;
+            u32 sb_y = (vy >> 5) * 2u;
+            u32 ly = (vy & 31u) * 32u;
+            for (u32 dx = 0; dx < 32u; dx++) {
+                u32 tx = (base_tx + dx) % WORLD_COLUMNS;
+                u32 bx = tx >> 1;
+                u32 qx = tx & 1u;
+                u8 big = world_map.map[layer][by][bx];
+                const Cell *c = &bt[big][qy * 2u + qx];
+                u32 vx = (base_tx + dx) & 63u;
+                se_mem[sbb + sb_y + (vx >> 5)][ly + (vx & 31u)] = gba_cell_se(c, ft);
+            }
+        }
+    }
+    s_world_last_num = world_map.number;
+}
+
+void picture_send(void)
+{
+    gba_video_set_brightness(picture.off ? 0u : picture.brightness);
+    if (picture.layer[LAYER_1].tiles == NULL &&
+        picture.layer[LAYER_2].tiles == NULL &&
+        picture.sprite_tiles == NULL) {
+        return;
+    }
+    bool has_bg_pal = false;
+    for (u16 i = 16u; i < 128u; i++) {
+        if (picture.colours[i] != 0u) { has_bg_pal = true; break; }
+    }
+    if (has_bg_pal) {
+        for (u16 i = 0; i < 128u; i++) {
+            gba_video_set_bg_palette(i, picture.colours[i]);
+        }
+    }
+    dma3_cpy(pal_obj_mem, &picture.colours[128], 128u * sizeof(u16));
+    gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
+    gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
+    if (is_pic_mode_active()) {
+        gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);
+    }
+    flush_sprites_oam();
+}
+
+void picture_came_back(void) {}
+void picture_draw(void) {}
+void picture_black_off(void) { picture.off = false; }
+
+s32 *picture_lines(nshvc_line_field field) { (void)field; return s_line_buf; }
+void picture_lines_off(nshvc_line_field field) { (void)field; }
+s32 *picture_lines_tall(nshvc_line_field field) { (void)field; return s_line_buf; }
+void picture_lines_off_all(void) { memset(s_line_buf, 0, sizeof(s_line_buf)); }
+void picture_middle(int left, int right) { (void)left; (void)right; }
+s32 *picture_lines_beside(nshvc_line_field field) { return picture_lines(field); }
+void picture_shift_lines(int a, int b, u8 c, int d, int e, bool f, s16 g) { (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g; }
+void picture_shifts_off(void) {}
+WindowEdge *picture_window_edges(unsigned w) { return s_line_scratch.win_edges[w & 1u]; }
+WindowRow  *picture_window_rows(unsigned w)  { return s_line_scratch.win_rows[w & 1u]; }
+void picture_window_edges_off(unsigned w) { (void)w; }
+void picture_line_set(LineSet s, unsigned l, u8 lay) { (void)s; (void)l; (void)lay; }
+void picture_line_set_tall(LineSet s, int l, u8 lay) { (void)s; (void)l; (void)lay; }
+void picture_line_set_beside(LineSet s, int l, u8 lay) { (void)s; (void)l; (void)lay; }
+void picture_line_sets_off(LineSet s) { (void)s; }

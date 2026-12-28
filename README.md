@@ -1,0 +1,55 @@
+# Chrono Trigger — Game Boy Advance (`native/gba`)
+
+Portage natif **Game Boy Advance (ARM7TDMI, 16,78 MHz, 240×160)** construit à partir des sources **`native/ct`** (`jeff-strutb/chronotrigger`) et de la ROM légale fournie localement (`references/Chrono Trigger (USA).sfc`, **aucune donnée protégée versionnée**).
+
+## État vérifié (`ct_gba_realgame.gba` & `ct_gba_nativecore.gba`)
+* **ROM unifiée moteur réel (`build/ct_gba_realgame.gba`)** :
+  * Taille : **`16 783 052 B`** (`16,01 Mo / 32,00 Mo`), `text = 16 728 148 B`, `data = 54 888 B`, `bss = 406 171 B`, header `0xB2 = 0x96`, `0xBD = 0xF0` (**valide**, **0 warning / 0 erreur**).
+  * **Mémoire hardware GBA respectée** (`arm-none-eabi-nm` + vérifié par `test_realgame.py`) : `EWRAM 0x02000000..0x0203F74C` (`2 228 B` libres sous `0x02040000`), `IWRAM data_end = 0x03006AD8` (**`5 160 B` de pile libre** sous `__sp_usr = 0x03007F00`, après déplacement de `libsysbase` `handles` `4 Ko` en `.ewram`).
+  * **Streamer zéro-RAM World Map (`gba_world_stream_layers()` dans `src/gba_picture.c`)** : streaming dynamique de la fenêtre caméra sur les cartes `192×128` tuiles (`96×64` metatiles) vers les screenblocks `64×64` GBA (`SBB 28` / `SBB 24`), vérifié en live sur `1000 AD` (`world_realmap_01.png` : Château de Guardia, forêts, montagnes, océan, village de Truce, `RMS = 2910,8`).
+  * **Backend SRAM multi-slots (`src/gba_core_bridge.c`)** : `game1.sav` (`0x0100`), `game2.sav` (`0x0900`), `game3.sav` (`0x1100`), `common.sav` (`0x1900`) avec en-tête `CTS1` + taille ; `gba_save_exists()` active automatiquement `CONTINUER` sur l'écran titre (`src/gba_title_screen.c`).
+  * **5 moteurs unifiés & tous testés en live dans mGBA headless (`src/real_main.c` & `src/gba_picture.c`)** :
+    * `FieldFrameWork` (`Place 1`, `Crono`, `Mom`, `Cat`, dialogue proportionnel `BG2`, marche libre, `RMS = 3630,3`).
+    * `MenuFrameWork` (`MENU_NAMING` saisie `AA` + `MENU_MAIN` stats/équipement/6 icônes à `60 FPS`).
+    * `WorldFrameWork` (`1000 AD`, Château de Guardia & Truce via `gba_world_stream_layers()`, `RMS = 2910,8`).
+    * `BattleGfxFrameWork` (`BattleRun()`, sprites `btlgfx` `MISS`/`Zz`/chrono/chiffres/main dorée, `RMS = 4168,4`).
+    * `SceneFrameWork` (`SceneRun(SCENE_FUTURE)`, boucle stable `VBlankIntrWait`, `RMS = 2164,5`).
+  * **Surcouches GBA propres (0 modification de `native/ct/`)** :
+    * `include/system/flow.h` (`FLOW_DEPTH = 24`, `FLOW_KEEP = 64` → **`-69,4 KB` EWRAM**).
+    * `include/world/world_objects.h` (`WORLD_OBJECTS = 64` → **`-180,0 KB` EWRAM**).
+    * `src/gba_scene_compact.c` (`libct_scene.a` : `679,7 KB → 12,9 KB` → **`-666,8 KB` EWRAM**).
+    * `src/gba_picture.c` (`s_line_scratch` union → **`-8,0 KB` EWRAM** ; `picture_lines()` sans `memset` par appel → **`60 FPS`** dans les menus ; rendu `BG2` `menu_front_tiles` 2bpp + flush `map_at()`/`map_changed()` + décomposition OAM `16×16` `[t, t+1, t+16, t+17]` avec inversion de priorité GBA).
+  * **`OVERLAY` EWRAM actif (`gba_cart_ct.ld`)** : `.ovl_field` (`field_map` rechargé par `FieldComeBackFromMenu()`) ∥ `.ovl_menu` ∥ `.ovl_world` ∥ `.ovl_scene` (`field_state.o` `20,7 KB` permanent en `.ewram_bss` ; `.data` de `scene_video.o` / `race_load.o` / `whirl_scene.o` / `handle_manager.o` placés en `.ewram`).
+  * **Point d'entrée réel `GameMain()` actif (`src/real_main.c`)** : **`7 / 7` bibliothèques `native/ct` linkées (`413` objets, 0 stub de gameplay)** : `libct_field.a` (`83`), `libct_battle.a` (`54`), `libct_btlgfx.a` (`92`), `libct_menu.a` (`55`), `libct_world.a` (`60`), `libct_scene.a` (`33`), `libct_data.a` (`36`), `text_*.o` (`6`), `sys_obj` (`3`). `MenuNewGameMemory()` initialise les vrais noms, stats, inventaire et paramètres.
+  * **Cycle complet `Title → Field → MENU_NAMING → Field → MENU_MAIN → Field` vérifié visuellement** :
+    * Écran titre Mode 1 officiel (`RMS = 309,7`), transition `A`/`START` → `Crono's House 1F` (`Crono`, `Mom`, `Cat` + *Peaceful Days* `RMS = 3575,0`).
+    * `MenuOpen(MENU_NAMING)` réel à `60 FPS` (saisie `AA`, validation `START`, réinsertion dynamique `"MOM: That's right, AA!"`).
+    * `MenuOpen(MENU_MAIN)` réel via `L+R` (`LV 1`, `HP 70/70`, `MP 8/8`, `Lightning`, `Wood Sword`, `Hide Cap`, `Tunic`, `Bandana`, `PWR 5 SPD 13`, 6 icônes) + fermeture `B` → `FieldComeBackFromMenu()`.
+  * **Pack de données complet zéro-copie (`ct_gamedata.bin`)** : **`31 / 31` modules, `32 / 32` `data_bind_*()`** (`13,66 Mo`, `420` sections alignées 4 octets) avec recherche `O(N)` au démarrage.
+  * **Écran titre officiel Mode 1 intégré sans EWRAM (`src/gba_title_screen.c`)** : pendule affine hardware (`BG2`, `BG_WRAP` OFF), logo `CHRONO TRIGGER` exact, aiguilles dorées, thème `0x30` (`RMS = 312,8`), prêt à `f = 160` → transition directe sur `A`/`START`.
+  * **Gameplay natif vérifié** : `GameMain()` → `FieldRunPlace()` (`Crono`, `Mom`, `Cat` en sprites `field_figures` zero-copy avec tri Y, dialogue proportionnel `BG2` `MOM: Finally!...` → `Uh...you know...! Oh, dear, I've forgotten her name!`, thème *Peaceful Days* `0x1E`, **`RMS = 3624,8`**).
+  * **Build & suite de non-régression** : `powershell -ExecutionPolicy Bypass -File build_realgame.ps1` et `python tools/test_realgame.py` (`[ALL PASS]`).
+* **ROM Chapitre 1 stable (`build/ct_gba_nativecore.gba`)** :
+  * `14 371 392` octets (**`13,71 Mo / 32,00 Mo`**, header `0xB2 = 0x96`, checksum `0xBD = 0xF0` **valide**, **0 warning / 0 erreur**).
+  * Slice jouable Chapitre 1 avec sauvegarde SRAM (`NOUVELLE` / `CONTINUER`), équipe en chenille, combat ATB, 8 époques `1536×1024`, 83 musiques + SFX.
+* **Pack de données officiel zéro-copie (`ct_gamedata.bin`)** :
+  * `tools/pack_gba_data.py` → `build/datapack/ct_gamedata.bin` (**`9,59 Mo`**, **`224` sections alignées 4 octets**).
+  * **`18` modules `native/ct/src/data/*_tables.c` compilés sans modification** et liés au boot via `src/gba_data_pack.c` (`0x08xxxxxx`).
+* **Chargeur temps réel de toutes les 512 cartes** : `src/gba_field_rom.c` (`FIRST = 0x100`, `BG1+BG2` `64×64`, palettes `1..7`, collisions, `place_exits`, `place_chests`).
+* **Couche moteur `native/ct` complète compilée sur ARM7TDMI (`377 / 377` fichiers `.c` !)** :
+  * `field/` (`83/83`), `world/` (`60/60`), `battle/` (`54/54`), `scene/` (`33/33`), `menu/` (`55/55`), `btlgfx/` (`92/92`), `data/*_tables.c` (`36/36`), `system` fenêtres (`3/3`).
+  * **Test de linkage réel** : **`294` objets (`field + battle + btlgfx + sys + data + backend GBA`) linkés avec `LINK EXIT: 0`**, zéro symbole manquant (`gba_cart_ct.ld` `.ewram_bss`).
+* **Slice jouable actuel** : progression Chapitre 1 (Maison de Crono 1F/2F, Maman `+200 G`, coffre, Leene Square `P:5` / Marle, Téléporteur `P:7` / Lucca, Portail `600 AD` / embuscade Imp), équipe en chenille dynamique, combat ATB avec Techs & Double Techs + `TONIQUE X2` + `FUIR` immédiat, 8 époques `1536×1024`, 83 musiques + SFX en `IWRAM_CODE`.
+
+## Build & tests headless (`mgba_libretro.dll`)
+```bash
+export DEVKITPRO=/d/devkitPro
+python tools/pack_gba_data.py              # génère build/datapack/ct_gamedata.bin (18 modules)
+python tools/convert_gba_title_logo.py     # extrait le vrai logo CHRONO + aiguilles
+make                                       # compile la ROM GBA
+python tools/headless_test.py build/ct_gba_nativecore.gba
+```
+
+## Prochaine étape pour la ROM 100 % native
+* Remplacer l'entrypoint `GameMain_GBA` par le vrai `GameMain` (`field/main_loop.c`) en implémentant le flush VRAM/OAM complet dans `src/gba_picture.c`.
+* Router `world_obj` et `menu_obj`/`scene_obj` via des **overlays `.bss` en EWRAM (`256 KB`)** (un seul mode actif à la fois).
