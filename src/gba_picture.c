@@ -353,6 +353,11 @@ static u16 s_world_last_bx[2] = { 0xFFFFu, 0xFFFFu };
 static u16 s_world_last_by[2] = { 0xFFFFu, 0xFFFFu };
 static u8  s_world_last_num = 0xFFu;
 
+u8 gba_world_number(void)
+{
+    return world_map.number;
+}
+
 void gba_world_stream_reset(void)
 {
     s_world_last_bx[0] = 0xFFFFu;

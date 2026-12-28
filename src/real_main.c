@@ -321,8 +321,16 @@ int main(void)
                     gba_world_stream_reset();
                     REG_DISPCNT &= ~DCNT_BG2;
                 } else {
+                    REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(1);
+                    REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(2);
                     REG_DISPCNT |= DCNT_BG2;
                 }
+            }
+            if (cur_fw == WorldFrameWork) {
+                extern u8 gba_world_number(void);
+                bool zeal = (gba_world_number() == 5u); /* 0x1F5: islands on BG1 sit above clouds on BG0 */
+                REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(zeal ? 2 : 1);
+                REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(zeal ? 1 : 2);
             }
             picture_send();
             if (cur_fw == WorldFrameWork) {
