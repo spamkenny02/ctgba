@@ -384,7 +384,11 @@ void picture_send(void)
             gba_video_set_bg_palette(i, picture.colours[i]);
         }
     }
-    dma3_cpy(pal_obj_mem, &picture.colours[128], 128u * sizeof(u16));
+    /* 16-bit copy avoids GBA DMA3 32-bit alignment truncation (picture.colours
+     * can sit at 2 mod 4, which shifted every OBJ palette entry by +1!). */
+    for (u16 i = 0; i < 128u; i++) {
+        pal_obj_mem[i] = picture.colours[128u + i];
+    }
     gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
     gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
     if (is_pic_mode_active()) {
