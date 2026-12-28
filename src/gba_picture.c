@@ -36,6 +36,7 @@ extern TileSet menu_tiles;
 extern TileSet menu_front_tiles;
 extern TileSet menu_sprite_tiles;
 extern TileSet world_layer_3_tiles;
+extern TileSet world_wide_clouds_set;
 extern TileSet world_sprite_tiles;
 extern TileSet effect_layer_tiles;
 extern TileSet battle_sprite_tiles;
@@ -190,8 +191,8 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
         set->version++;
         return;
     }
-    /* Skip 2bpp layer-3 (4-colour) tiles so they never overwrite 4bpp CBB0 ground tiles. */
-    if (set->colours == 4u) { return; }
+    /* Skip 2bpp layer-3 (4-colour) tiles and unused widescreen cloud sheet. */
+    if (set->colours == 4u || set == &world_wide_clouds_set) { return; }
     if (set == &menu_tiles && first >= MENU_FACES_FIRST &&
         first < (MENU_FACES_FIRST + MENU_FACES_COUNT * MENU_FACE_TILES)) {
         for (u32 i = 0; i < count && (first + i) < (MENU_FACES_FIRST + MENU_FACES_COUNT * MENU_FACE_TILES); i++) {
