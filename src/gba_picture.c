@@ -170,7 +170,8 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
     /* Skip 2bpp layer-3 (4-colour) tiles so they never overwrite 4bpp CBB0 ground tiles. */
     if (set->colours == 4u) { return; }
     u32 cbb = tileset_cbb(set);
-    u32 max_tile = (cbb == 4u) ? 448u : 1024u;
+    /* Both CBB 0..1 (BG) and CBB 4..5 (OBJ) hold 1024 4bpp tiles (32 KB) in Mode 0. */
+    u32 max_tile = 1024u;
     for (u32 i = 0; i < count && (first + i) < max_tile; i++) {
         write_tile_vram_4bpp(cbb, first + i, &tiles[i]);
     }
