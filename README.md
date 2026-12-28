@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Rendu Battle des poses — remappage depuis les graphismes ROM avec historique des deux buffers natifs. Crono et le curseur de ciblage sont désormais visibles dans le diagnostic Truce Canyon, décor conservé. ROM 16 786 220 octets, EWRAM libre 2 204 octets, pile libre 5 144 octets et `[ALL PASS]`. Ennemis, ATB, effets destructifs sur les tuiles et victoire/retour restent à valider.
+
 Dernier ajout de rendu Battle — transfert des palettes propres aux curseurs/chiffres/états vers les banques OBJ 8..15. ROM 16 785 292 octets et régression `[ALL PASS]`, sans hausse de RAM. Les poses des combattants nécessitent encore un remappage de leurs tuiles logiques vers la VRAM GBA et ne sont pas validées visuellement.
 
 Correctif Battle suivant — allocation privée des tables de lignes ramenée de 293 760 à 15 232 octets via `include/gba_battle_lines.h`. Entrée réelle dans BattleGfxFrameWork observée dans le diagnostic Truce Canyon et tables allouées en EWRAM. ROM principale 16 785 260 octets, `[ALL PASS]`. Affichage des combattants, ATB, victoire et retour Field restent à vérifier.

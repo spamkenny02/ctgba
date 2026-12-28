@@ -12,6 +12,12 @@
  */
 #include "video/picture.h"
 #include "world/world_map.h"
+/* World and Field headers both declare OBJECT_LEADER. Keep their enum values
+ * distinct in this backend, which needs the data definitions of both engines. */
+#define OBJECT_LEADER GBA_FIELD_OBJECT_LEADER
+#include "btlgfx/btlgfx_figures.h"
+#undef OBJECT_LEADER
+#include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
 #include <string.h>
 #include <tonc.h>
@@ -28,6 +34,9 @@ static union {
 
 /* Scratch tile/cells for out-of-range wide-screen side tiles (never displayed on 240x160). */
 static Tile s_scratch_tile[4];
+/* Pose identity for each native double-buffered fighter room. Art stays in ROM. */
+static u8 s_battle_poses[FIGHTERS][FIGURE_ROOMS];
+static u32 s_battle_pose_valid;
 static Cell s_scratch_cells[64];
 static TileMap *s_map_at_map;
 static u32 s_map_at_x, s_map_at_y;
@@ -167,6 +176,13 @@ Tile *tile_at(TileSet *set, u32 tile)
 void tiles_changed(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
+    if (set == &battle_sprite_tiles && first >= FIGURE_TILES) {
+        u32 slot = (first - FIGURE_TILES) / FIGURE_ROOM;
+        if (slot < FIGHTERS * FIGURE_ROOMS) {
+            s_battle_poses[slot / FIGURE_ROOMS][slot % FIGURE_ROOMS] = figures[slot / FIGURE_ROOMS].picture;
+            s_battle_pose_valid |= 1u << slot;
+        }
+    }
     if (set->colours == 4u) {
         u32 end = first + count;
         u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
@@ -213,6 +229,7 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
 void tiles_clear(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
+    if (set == &battle_sprite_tiles && first == 0u) { s_battle_pose_valid = 0u; }
     if (set->colours == 4u) {
         u32 end = first + count;
         u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
@@ -308,9 +325,54 @@ void picture_reset(void)
     s_map_at_map = NULL;
 }
 
+/* Reconstruct one virtual fighter sprite from the native pose's four tiles.
+ * Common UI tiles also come from ROM because the first 128 OBJ tiles are reused
+ * for the visible sprite list. Effect tiles at 512..1023 stay untouched. */
+static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
+{
+    static const u16 offsets[4] = { 0, 1, 16, 17 };
+    unsigned quarters = pixels == 16u ? 4u : 1u;
+    const PoseSprite *part = NULL;
+    Bytes art = { 0 };
+    if (logical >= FIGURE_TILES) {
+        u32 slot = (logical - FIGURE_TILES) / FIGURE_ROOM;
+        u32 within = (logical - FIGURE_TILES) % FIGURE_ROOM;
+        u32 figure = slot / FIGURE_ROOMS;
+        u32 sprite = within / 32u * 8u + within % 32u / 2u;
+        if (slot >= FIGHTERS * FIGURE_ROOMS || !(s_battle_pose_valid & (1u << slot))) { return false; }
+        const FigureLook *look = &figures[figure].look;
+        unsigned parts = look_sprites(look->size);
+        Bytes poses = block(&figure_poses, look->poses);
+        u32 pose = s_battle_poses[figure][slot % FIGURE_ROOMS];
+        if (sprite >= parts || (pose + 1u) * parts * sizeof(PoseSprite) > poses.size) { return false; }
+        part = (const PoseSprite *)(const void *)poses.at + pose * parts + sprite;
+        art = block(&figure_tiles, look->figure);
+    }
+    for (unsigned q = 0; q < quarters; q++) {
+        Tile tile = { 0 };
+        if (part != NULL) {
+            u16 wanted = part->tiles[q];
+            unsigned number = wanted & POSE_TILE;
+            if (number != 0u && number < art.size / sizeof(Tile)) {
+                const Tile *source = (const Tile *)(const void *)art.at + number;
+                for (u32 y = 0; y < 8u; y++) {
+                    for (u32 x = 0; x < 8u; x++) {
+                        tile.dots[y][x] = source->dots[y][(wanted & POSE_TILE_FLIPPED) ? 7u - x : x];
+                    }
+                }
+            }
+        } else if (logical + offsets[q] < BATTLE_COMMON_TILES) {
+            tile = battle_common_tiles[logical + offsets[q]];
+        }
+        write_tile_vram_4bpp(4u, physical + q, &tile);
+    }
+    return true;
+}
+
 static void flush_sprites_oam(void)
 {
     u32 oam_slot = 0;
+    u16 battle_tile = 0;
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
         const Sprite *sp = &picture.sprites[i];
@@ -321,6 +383,18 @@ static void flush_sprites_oam(void)
         u16 prio = (u16)(3u - (sp->priority & 3u));
         u16 pb = (u16)(sp->palette & 15u);
         unsigned px = sp->large ? picture.sprite_large : picture.sprite_small;
+        u16 obj_tile = sp->tile;
+        bool packed = false;
+        if (picture.sprite_tiles == &battle_sprite_tiles &&
+            (obj_tile < BATTLE_COMMON_TILES || obj_tile >= FIGURE_TILES) &&
+            (px == 8u || px == 16u)) {
+            unsigned needed = px == 16u ? 4u : 1u;
+            if (oam_slot + needed > 128u || battle_tile + needed > 128u ||
+                !upload_battle_sprite(obj_tile, battle_tile, px)) { continue; }
+            obj_tile = battle_tile;
+            battle_tile += needed;
+            packed = true;
+        }
         if (snes_2d_sprites && px == 16u && oam_slot + 4u <= 128u) {
             /* SNES 16-tile-wide sprite sheets: [t, t+1, t+16, t+17]. */
             static const u16 k_off[4] = { 0u, 1u, 16u, 17u };
@@ -329,7 +403,7 @@ static void flush_sprites_oam(void)
                 s16 qy = (s16)(sp->y + ((((q >> 1) & 1u) ^ (sp->vflip ? 1u : 0u)) ? 8 : 0));
                 oam_mem[oam_slot].attr0 = (u16)(((u16)qy & 0x00FFu) | ATTR0_SQUARE | ATTR0_4BPP);
                 oam_mem[oam_slot].attr1 = (u16)(((u16)qx & 0x01FFu) | ATTR1_SIZE_8 | hf | vf);
-                oam_mem[oam_slot].attr2 = (u16)(((sp->tile + k_off[q]) & 0x03FFu) |
+                oam_mem[oam_slot].attr2 = (u16)(((obj_tile + (packed ? q : k_off[q])) & 0x03FFu) |
                                                 ATTR2_PRIO(prio) |
                                                 ATTR2_PALBANK(pb));
                 oam_slot++;
@@ -339,7 +413,7 @@ static void flush_sprites_oam(void)
         u16 size_attr = (px >= 32u) ? ATTR1_SIZE_32 : ((px >= 16u) ? ATTR1_SIZE_16 : ATTR1_SIZE_8);
         oam_mem[oam_slot].attr0 = (u16)(((u16)sp->y & 0x00FFu) | ATTR0_SQUARE | ATTR0_4BPP);
         oam_mem[oam_slot].attr1 = (u16)(((u16)sp->x & 0x01FFu) | size_attr | hf | vf);
-        oam_mem[oam_slot].attr2 = (u16)((sp->tile & 0x03FFu) |
+        oam_mem[oam_slot].attr2 = (u16)((obj_tile & 0x03FFu) |
                                         ATTR2_PRIO(prio) |
                                         ATTR2_PALBANK(pb));
         oam_slot++;
