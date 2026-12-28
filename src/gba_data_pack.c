@@ -3,10 +3,16 @@
  * reading straight from the GBA ROM cartridge (0x08xxxxxx). Zero RAM copy!
  */
 #include "data/data.h"
+#include "data/field_sides_tables.h"
 #include "gba_data_pack.h"
 #include <string.h>
 
 static u32 s_hint;
+/* The native index is u16, including for places 256..511. Keep the
+ * narrow-screen sentinel table in ROM instead of spending IWRAM on it. */
+static const u16 s_no_sides[PLACES] = {
+    [0 ... PLACES - 1] = PLACE_HAS_NO_SIDES
+};
 
 static const GbaDataEntry *find_entry(const char *name)
 {
@@ -63,10 +69,7 @@ void data_load(bool in_japanese)
     data_bind_scene_turning();
     data_bind_scene_whirl();
 
-    /* Wide-screen side borders are unused on 240x160 GBA: provide all-0xFF (PLACE_HAS_NO_SIDES). */
-    extern const u8 *side_set_of_place;
-    static u8 s_no_sides[512];
-    memset(s_no_sides, 0xFF, sizeof(s_no_sides));
+    /* No widescreen side borders on the 240x160 display. */
     side_set_of_place = s_no_sides;
 }
 

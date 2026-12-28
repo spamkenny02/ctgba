@@ -3,6 +3,7 @@
 ARM offsets were measured from the native headers. The test enters one letter
 in Lucca's naming menu. It does not write SRAM or force a place/battle request.
 """
+import argparse
 import struct
 from gba_probe import GbaProbe
 import headless_test as ht
@@ -16,7 +17,7 @@ def framework(p, raw):
     return p.addr_to_sym.get(run, hex(run))
 
 
-def main():
+def main(north_gate=False):
     p = GbaProbe()
     try:
         p.gba.run(160)
@@ -81,9 +82,29 @@ def main():
         assert (y - sy) & 511 < 160, "Leader outside vertical viewport"
         p.gba.screenshot("leene_progress_natural.png")
         print(f"[PASS] New game -> naming -> House exit -> World -> Place 5, leader ({x}, {y}) visible")
+        if north_gate:
+            # Around the fountain and the tent, then up the stairs into 0x1B7.
+            # Places above 255 previously read past the narrow-screen side
+            # table and got stuck drawing invalid desktop border data.
+            for button, frames in ((ht.BTN_UP, 1200), (ht.BTN_LEFT, 270),
+                                   (ht.BTN_UP, 600), (ht.BTN_RIGHT, 270),
+                                   (ht.BTN_UP, 1400)):
+                p.gba.tap(button, hold=frames, wait=20)
+            raw = p.snapshot()
+            assert framework(p, raw) == "FieldFrameWork"
+            assert p.read_u16(p.syms["s_last_place"], raw) == 0x1B7
+            assert p.read_u8(p.syms["field_party"] + 20, raw)
+            leader = p.read_u8(p.syms["field_party"], raw)
+            obj = p.syms["field_objects"] + 96 * leader
+            y = p.read_u16(obj + 16, raw) >> 4
+            assert y < 300, f"Leader still blocked at the northern stairs: y={y}"
+            p.gba.screenshot("leene_progress_north_gate.png")
+            print(f"[PASS] Natural stairs transition -> Place 0x1B7, leader past former blockage (y={y})")
     finally:
         p.close()
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--north-gate", action="store_true", help="Continue naturally through the northern stairs")
+    main(parser.parse_args().north_gate)

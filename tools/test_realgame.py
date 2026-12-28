@@ -36,6 +36,13 @@ def check_scene_bindings(gba) -> None:
         pointer = struct.unpack_from("<I", state, GbaProbe.IWRAM_BASE + address - 0x03000000)[0]
         assert 0x08000000 <= pointer < 0x08000000 + ROM.stat().st_size, f"Unbound {name}: {pointer:#x}"
     print("[PASS] All six scene_core tables bound to ROM")
+    address = syms["side_set_of_place"]
+    pointer = struct.unpack_from("<I", state, GbaProbe.IWRAM_BASE + address - 0x03000000)[0]
+    offset = pointer - 0x08000000
+    assert 0 <= offset <= len(gba.rom_data) - 1024, "Field side table not fully in ROM"
+    sides = struct.unpack_from("<512H", gba.rom_data, offset)
+    assert all(side == 0xFFFF for side in sides), "Invalid widescreen side index for a Field place"
+    print("[PASS] All 512 Field places use the native 16-bit no-side sentinel")
 
 
 def check_header(rom_path: Path) -> None:
@@ -74,7 +81,7 @@ def main() -> None:
 
     gba = ht.HeadlessGBA(str(ROM))
     try:
-        # 1. Fast boot to Mode 1 title screen (with all 420 datapack sections bound)
+        # 1. Fast boot to Mode 1 title screen and inspect critical data bindings.
         gba.run(160)
         check_scene_bindings(gba)
         title_rms = gba.audio_rms()

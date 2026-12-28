@@ -80,6 +80,16 @@ python tools/test_realgame.py
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Escalier nord de Leene Square : table des bordures corrigée après 8cf865a
+
+Le parcours naturel atteignait Place 439 (0x1B7), puis semblait bloqué à (392,330). Le CPU continuait en réalité dans MapSidesFit/MapDrawNumber, avec des données de bordure invalides. Dans gba_data_pack.c, side_set_of_place était redéclaré const u8* et pointait sur 512 octets, alors que le header natif impose const u16* et 512 entrées. Les lieux 256..511 lisaient hors tableau : l'état bloqué donnait 0xFF00 pour le lieu 439 au lieu de PLACE_HAS_NO_SIDES=0xFFFF.
+
+Le shim inclut désormais le header natif et fournit une table constante de 512 u16 en ROM. Cela supprime aussi 512 octets de BSS IWRAM. test_realgame contrôle les 512 sentinelles et leur placement intégral en ROM. Build principal 16 798 108 octets, header 0x96/checksum 0xF0, EWRAM end 0x0203F8E4 (1 820 libres), IWRAM data_end 0x030068F0 (5 648 octets de pile), `[ALL PASS]`. Capture maison inchangée, hash 50dc7a1047.
+
+Preuve live sur le correctif : parcours depuis Title avec touches uniquement jusqu'à Place 5, contournement de la fontaine puis du stand, passage naturel dans Place 439 et poursuite au-delà du blocage jusqu'à (392,247), contrôle actif, dialogue 0. Capture inspectée leene_north_fixed.png. Poursuite au nord observée ensuite jusqu'à (392,94), devant les stands. La rencontre avec Marle n'est pas encore validée. Le scénario reproductible est `python tools/test_leene_progress.py --north-gate` ; il exige le lieu 0x1B7 et y<300, et produit leene_progress_north_gate.png.
+
+Les anciens états build/leene_north_gate.state et leene_upper_square.state correspondent à l'ancien couple ROM/ELF, conservé dans build/diag_leene_before.gba/.elf. Ne pas les restaurer dans le nouveau build. Les nouveaux checkpoints leene_north_fixed.state et leene_upper_natural_next.state correspondent au correctif courant. Tous restent locaux et ignorés par Git.
+
 ### Progression naturelle jusqu'à Leene Square après c9d599d
 
 `tools/test_leene_progress.py` rejoue maintenant, sans écriture mémoire ni état forcé, Title → dialogues Mom → nommage Lucca (une lettre saisie par le test) → contrôle Field → sortie sud de la maison → World → marche autour des bâtiments de Truce → entrée Place 5. Les coordonnées de la sortie World sont (26,14) en grandes tuiles, mais il faut atteindre le point marqué (424,224), pas simplement (424,232), pour que exit_found vaille 9. Un trajet direct nord rencontre d'autres bâtiments. L'ancien tools/test_world_exit.py non suivi reste intact.
