@@ -31,11 +31,12 @@ python tools/test_realgame.py
 - **Toutes les `7 / 7` bibliothèques `native/ct` linkées (`413` objets, 0 stub de gameplay)** :
   `libct_field.a` (`83`), `libct_battle.a` (`54`), `libct_btlgfx.a` (`92`), `libct_menu.a` (`55`), `libct_world.a` (`60`), `libct_scene.a` (`33`, compacté via `src/gba_scene_compact.c`), `libct_data.a` (`36`), `text_*.o` (`6`), `sys_obj` (`3`).
 - **Pack de données zéro-copie (`ct_gamedata.bin`)** : `31 / 31` modules, `32 / 32` `data_bind_*()`, `420` sections alignées 4 octets (`13,66 MB`). `side_set_of_place` pointé sur `s_no_sides[512]` (`0xFF`, `PLACE_HAS_NO_SIDES`).
-- **Taille & validité** : `16 783 084 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
+- **Taille & validité** : `16 784 988 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
 - **Budget RAM GBA (vérifié automatiquement par `tools/test_realgame.py` via `arm-none-eabi-nm`)** :
   - `EWRAM` : `0x02000000..0x0203F74C` (**`2 228 B` libres** sous `0x02040000`).
   - `IWRAM` : `__data_end__ = 0x03006AD8` (**`5 160 B` de pile libre** sous `__sp_usr = 0x03007F00`).
-- **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (`Title RMS ~301`, `FieldRunPlace RMS ~3648`, avancement dialogue via `A`).
+- **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (`Title RMS ~307`, `FieldRunPlace RMS ~3650`, avancement dialogue via `A`).
+- **Instrumentation non invasive (`tools/gba_probe.py`)** : lit directement `VRAM=0x001000`, `IWRAM=0x019000`, `EWRAM=0x021000`, `SP=0x54`, `PC=0x5C` dans le savestate `mgba_libretro.dll` (**0 surcoût ROM/EWRAM**).
 
 ---
 
@@ -43,12 +44,13 @@ python tools/test_realgame.py
 
 | Moteur | État | Détails clés |
 |---|---|---|
-| **Écran titre (`gba_title_screen.c`)** | Validé | Mode 1, pendule affine hardware (`BG2`), logo `CHRONO TRIGGER`, aiguilles dorées, musique `0x30`, détection auto **`CTS1` SRAM** (`> NOUVELLE / CONTINUER`), `CONTINUER` branché sur `MenuSaveCheck(slot) == 0` / `MenuSaveRead(slot)`. |
-| **Field (`GameMain` / `FieldRunPlace`)** | Validé | `Place 1` (`Crono's House 1F`) : décor complet, vrais sprites `field_figures` (`Crono`, `Mom`, `Cat`) triés en Y avec `hflip` individuel par tuile, dialogue proportionnel `BG2`, marche libre, musique *Peaceful Days*. |
-| **Menu (`MenuOpen`)** | Validé (`60 FPS`) | `MENU_NAMING` (clavier complet, curseur OAM `16×16` décomposé `2D→1D`, saisie `AA`, validation `START`, réinsertion dynamique `"MOM: That's right, AA!"`) et `MENU_MAIN` via `L+R` (`LV 1`, `HP 70/70`, `MP 8/8`, `Lightning`, équipement, 6 icônes, fade-out `B`, `FieldComeBackFromMenu()` avec `field_state.o` préservé). |
-| **World (`WorldRun`, `1000 AD`)** | Live (à peaufiner) | Streamer zéro-RAM `gba_world_stream_layers()` + `gba_world_stream_reset()` : affiche le **Château de Guardia**, forêts, montagnes, océan et village de Truce (`RMS = 2910.8`). **Découverte clé** : `BG0` seul est **propre** (château/forêts/Truce), c'est la couche `BG1` / un marqueur rouge central `oam_mem` qui reste à ajuster. |
-| **Battle (`BattleRun` / `btlgfx`)** | Live (à intégrer) | Tourne sans crash (`RMS = 4168.4`). `open_battle()` s'affiche par-dessus le fond du `Field`. `hide_all_oam()` ajouté sur transition `cur_fw != last_fw` pour supprimer les sprites résiduels. |
-| **Scene (`SceneRun(SCENE_FUTURE)`)** | Live (à peaufiner) | Boucle stable dans `VBlankIntrWait` (`PC = 0x000001f8`, `SP = 0x03007dec`, `RMS = 2164.5`) sur `libct_scene.a` compacté (`gba_scene_compact.c`). |
+| **Écran titre (`gba_title_screen.c`)** | Validé | Mode 1, pendule affine hardware (`BG2`), logo `CHRONO TRIGGER`, aiguilles dorées, musique `0x30`, détection auto **`CTS1` SRAM** (`> NOUVELLE / CONTINUER`). |
+| **Field (`GameMain` / `FieldRunPlace`)** | Validé | `Place 1` (`Crono's House 1F`) et `Place 2` (`Bedroom 2F`) : décor complet, vrais sprites `field_figures` triés en Y avec `hflip` par tuile, dialogue proportionnel `BG2`, marche libre, musique *Peaceful Days*. |
+| **SRAM & redémarrage (`CTS1`)** | Validé bout-en-bout | `MenuSaveWrite(0)` (`1 824 B`, marge `216 B`) → `system_restart()` → Mode 0 restauré (`5fd04ff`) → `> CONTINUER` → `MenuSaveRead(slot)` rejoué après `start_game()` (`de5ef0e`) → **`Place 2` restaurée intégralement** (`diag_sram2_place2.png`). |
+| **World (`WorldRun`, `1000 AD`)** | **Pixel-perfect (autonome)** | **Cause racine corrigée (`0d5a922`)** : `WorldLoadLongLayer3()` faisait un `memcpy` de `48 Ko` dans `s_scratch_cells[64]` (`384 B`), mettant `picture.layer[1].first_tile = 1` ! Corrigé via `data_blocks()` (`gba_data_pack.c`) + **copie 16-bit de `pal_obj_mem` (`4b91988`)** : `diag_world_pal_fixed.png` montre **Château de Guardia, côtes, montagnes, forêts, foire ET Crono 100 % pixel-perfect**, sans carré rouge ni camouflage. |
+| **Menu (`MenuOpen`)** | Validé (`60 FPS`) | `MENU_NAMING` (curseur/flèches propres après `4b91988`, saisie et retour `"MOM: That's..."`). Cause identifiée du portrait rose : `menu_face_tiles` (`TILES_FACES >= 1024`) dépasse les `1 024` tuiles de `CBB 0..1` et est tronqué (`0x04E..0x06B` affiche `menu_loaded_tiles`). |
+| **Battle (`BattleRun` / `btlgfx`)** | Live (autonome) | Tourne sans crash sur fond Field préservé (`hide_all_oam()` efficace, cadre/curseur doré visible dans `diag_battle_f180.png`, `RMS = 4138 → 5728`). Reste à tester via un vrai déclenchement `Field → Battle → Field`. |
+| **Scene (`SceneRun`)** | Stable (autonome) | `SCENE_FUTURE` et `SCENE_WARP` (`gba_scene_compact.c` reconstruit dans `libct_scene.a`, `829a0a4`) bouclent proprement dans `VBlankIntrWait` (`PC = 0x000001f8`, `SP = 0x03007de4`), encore noirs sans scène préalable. |
 
 ---
 
