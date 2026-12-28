@@ -110,7 +110,13 @@ static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 fi
 
 static u32 tileset_cbb(const TileSet *set)
 {
-    if (set == picture.sprite_tiles) { return 4u; }
+    if (set == picture.sprite_tiles ||
+        set == &menu_sprite_tiles ||
+        set == &world_sprite_tiles ||
+        set == &battle_sprite_tiles ||
+        set == &scene_sprite_tiles) {
+        return 4u;
+    }
     return 0u; /* ground tiles live in CBB 0..1 */
 }
 
