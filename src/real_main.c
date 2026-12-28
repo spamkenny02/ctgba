@@ -32,6 +32,9 @@ extern volatile bool gba_restart_requested;
 
 static EWRAM_BSS GbaLoadedPlace s_place_cache;
 static u16 s_last_place = 0xFFFFu;
+static WalkStep s_saved_walk_step;
+static u8 s_saved_view_align;
+static bool s_has_saved_walk;
 
 static void hide_all_oam(void)
 {
@@ -289,6 +292,7 @@ int main(void)
     for (;;) {
         VBlankIntrWait();
         gba_input_poll();
+        pads_read();
         if (gba_restart_requested) {
             gba_restart_requested = false;
             bool continue_game = gba_run_title_screen();
@@ -346,6 +350,13 @@ int main(void)
             if (left_pic_mode || game.arrival.place != s_last_place) {
                 if (left_pic_mode) {
                     gba_ui_init();
+                    if (s_has_saved_walk && game.arrival.place == s_last_place) {
+                        walk_step = s_saved_walk_step;
+                        field_view_align = s_saved_view_align;
+                    }
+                    if (walk_step.leader_height == 0u) {
+                        walk_step.leader_height = 1u;
+                    }
                 }
                 if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
                     for (u16 i = 0; i < 240u; i++) {
@@ -355,6 +366,9 @@ int main(void)
                     s_last_place = game.arrival.place;
                 }
             }
+            s_saved_walk_step = walk_step;
+            s_saved_view_align = field_view_align;
+            s_has_saved_walk = true;
             sync_real_field_sprites(frame);
             sync_native_dialogue_bg2();
         }
