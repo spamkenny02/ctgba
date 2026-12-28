@@ -176,8 +176,25 @@ void FlightLampsShow(const SceneEye *eye, const SceneGround *ground)
  * Keep the field picture visible while the compact GBA build advances the
  * warp script. The full SNES column shear needs more than the available scene
  * overlay, but the setup still has to publish valid layers and colours. */
+static void colour_effects(ColourFadeKind kind, u8 speed, u8 from, u8 to)
+{
+    enum { COUNT_OF_EACH = 32 };
+    static const u8 firsts[2] = { 32, 80 };
+
+    for (unsigned i = 0; i < COUNT(firsts); i++) {
+        scene_colour_fades[i] = (ColourFade){
+            .kind = (u8)kind, .first = firsts[i], .count = COUNT_OF_EACH, .step = speed, .frames = 1,
+            .level = from, .end = to
+        };
+    }
+}
+
 void SceneWarpSetUp(void)
 {
+    bool short_form = (scene_number & SCENE_SHORT) != 0;
+    SceneScriptStart(VIEW_OBJECT, short_form ? SCRIPT_WARP_SHORT : SCRIPT_WARP);
+    SceneScriptStart(MOVING_OBJECT, short_form ? SCRIPT_WARP_GROUND_SHORT : SCRIPT_WARP_GROUND);
+    SceneScriptRun(VIEW_OBJECT);
     picture.mode = 1;
     SceneLayerShows(LAYER_2, &field_ground_tiles);
     picture.sprite_tiles = &scene_sprite_tiles;
@@ -188,6 +205,9 @@ void SceneWarpSetUp(void)
     picture.wide = true;
     SceneNoColourFades();
     memcpy(screen_colours, shown_colours, sizeof(screen_colours));
+    colour_effects(FADE_DARK, 1, 0, 0);
+    SceneRunSoundSystem();
+    scene_wipe_out = WIPE_COVERS;
 }
 void SceneWarpWindow(void)
 {
@@ -197,9 +217,9 @@ void SceneWarpWindow(void)
 }
 void SceneWarpColumns(void)
 {
-    if (scene_moving.warp.frames_left != 0u) {
-        scene_moving.warp.frames_left--;
-    }
+    u8 slope = scene_moving.warp.slope & 7u;
+    scene_moving.warp.slope = slope;
+    scene_moving.warp.frames_left--;
 }
 
 void SceneWarpSendColumns(void)
@@ -209,16 +229,25 @@ void SceneWarpSendColumns(void)
 
 void SceneWarpColoursOut(void)
 {
-    SceneReplaceTask(RUN_WARP_COLOURS_BACK);
+    if (scene_colour_fades[0].kind == FADE_NONE) {
+        colour_effects(FADE_DARK, ((scene_number & SCENE_SHORT) != 0) ? 6 : 1, 0, 0xFF);
+        SceneReplaceTask(RUN_WARP_COLOURS_BACK);
+    }
 }
 
 void SceneWarpColoursBack(void)
 {
-    SceneReplaceTask(RUN_WARP_COLOURS_LAST);
+    if (scene_colour_fades[0].kind == FADE_NONE) {
+        colour_effects(FADE_LIGHT, ((scene_number & SCENE_SHORT) != 0) ? 8 : 4, 0, 0xFF);
+        SceneReplaceTask(RUN_WARP_COLOURS_LAST);
+    }
 }
 
 void SceneWarpColoursLast(void)
 {
-    picture.sub = 0;
-    SceneEndTask();
+    if (scene_colour_fades[0].kind == FADE_NONE) {
+        picture.sub = 0;
+        colour_effects(FADE_LIGHT, ((scene_number & SCENE_SHORT) != 0) ? 8 : 3, 0xFF, 0);
+        SceneEndTask();
+    }
 }

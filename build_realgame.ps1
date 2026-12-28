@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $devkitPro = if ($env:DEVKITPRO -and (Test-Path $env:DEVKITPRO)) { $env:DEVKITPRO } else { "D:\devkitPro" }
 $cc = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-gcc.exe"
+$ar = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-ar.exe"
 $objcopy = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-objcopy.exe"
 $size = Join-Path $devkitPro "devkitARM\bin\arm-none-eabi-size.exe"
 $gbafix = Join-Path $devkitPro "tools\bin\gbafix.exe"
@@ -32,10 +33,12 @@ $objs = @(
 
 Push-Location $root
 try {
-    foreach ($src in @("real_main", "gba_data_pack", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen")) {
+    foreach ($src in @("real_main", "gba_data_pack", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact")) {
         & $cc @cflags -c "src/$src.c" -o "build/$src.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
+    & $ar r build/libct_scene.a build/gba_scene_compact.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc "-specs=gba_ct.specs" -mthumb -mthumb-interwork "-Wl,-Map,build/ct_gba_realgame.map" @objs "-L$libtoncLib" -ltonc -lm -o build/ct_gba_realgame.elf
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $size build/ct_gba_realgame.elf
