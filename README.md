@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Dernier correctif local après `d3c2a50` — bornage des producteurs de fenêtres aux 224 lignes natives via `include/gba_window_bounds.h`. Il supprime une corruption mémoire observée pendant la transition vers Battle. ROM principale 16 785 388 octets, régression `[ALL PASS]`, EWRAM libre 2 228 octets, pile IWRAM libre 5 144 octets. L'entrée Battle et son retour restent à valider. Voir le diagnostic détaillé dans `HANDOFF.md`.
+
 Portage natif **Game Boy Advance (ARM7TDMI, 16,78 MHz, 240×160)** construit à partir des sources **`native/ct`** (`jeff-strutb/chronotrigger`) et de la ROM légale fournie localement (`references/Chrono Trigger (USA).sfc`, **aucune donnée protégée versionnée**).
 
 ## État vérifié (`ct_gba_realgame.gba` & `ct_gba_nativecore.gba`)

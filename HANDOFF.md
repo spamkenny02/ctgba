@@ -79,6 +79,17 @@ python tools/test_realgame.py
 ---
 
 ## 5. Feuille de route pour le prochain LLM
+
+### Diagnostic Battle du 28 décembre, après d3c2a50
+
+Le diagnostic local `build/diag_btl_real.gba` corrompait `main_chain` à la frame 381, après la demande de combat. `main_chain.kept` passait à 32768 et son contenu ainsi que `battle_request` devenaient le motif `00800743`. Le LR lu dans le savestate pointait dans `WindowRoundDraw`.
+
+Cause identifiée dans `system/circle_window.c` — les producteurs de fenêtres parcouraient les lignes desktop -2048..2272, alors que le backend GBA fournit 256 entrées. `include/gba_window_bounds.h`, injecté seulement lors de la compilation des trois producteurs système, borne ces parcours à 0..223 (224 inclus pour le dernier bord). Les sources natives restent intactes.
+
+Preuves après correction — ROM principale 16 785 388 octets, header valide, EWRAM libre 2 228 octets et pile IWRAM libre 5 144 octets, régression `[ALL PASS]`. Le diagnostic relinké avec `--wrap=quick_save_return` conserve sa chaîne Flow valide jusqu'à 640 frames et affiche bien Place 0x71 à f440 (`diag_btl_bounded_f440.png`). Il reste dans `field_frame_work.0` à cette frame. Cela ne valide pas encore Battle ni son retour.
+
+Outil reproductible en lecture seule — `python tools/diagnose_battle_flow.py ROM_DIAGNOSTIQUE ELF_CORRESPONDANT --frames 640`. Le diagnostic ancien échoue à f381, le diagnostic corrigé reste dans la limite de 24 niveaux. Les ROM/ELF temporaires restent dans build et ne sont pas versionnés.
+
 1. **`Field → World 1000 AD`** *(validé)* : sortie réelle jouable vérifiée (`real_transition_world_1000ad.png`, `real_transition_world_scrolled.png`) et `8 / 8` époques pixel-perfect dont Zeal `0x1F5` (`c5d4331`).
 2. **Finaliser `BattleRun()` (`btlgfx` + ATB)** :
    - Tester un vrai déclenchement `Field → Battle → Field` (pour conserver `screen_colours` et le décor de la salle sous `BattleRun()`).

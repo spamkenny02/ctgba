@@ -39,6 +39,10 @@ try {
     }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    foreach ($windowSource in @("circle_window", "four_corner_window", "window_wipe")) {
+        & $cc @cflags -include "include/gba_window_bounds.h" -c "../ct/src/system/$windowSource.c" -o "build/sys_obj/$windowSource.o"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
     & $cc @cflags -include "include/gba_map_load_guard.h" -c "../ct/src/world/map_load.c" -o "build/map_load.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_world.a build/map_load.o
