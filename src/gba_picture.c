@@ -16,6 +16,7 @@
  * distinct in this backend, which needs the data definitions of both engines. */
 #define OBJECT_LEADER GBA_FIELD_OBJECT_LEADER
 #include "btlgfx/btlgfx_figures.h"
+#include "btlgfx/btlgfx_screen.h"
 #undef OBJECT_LEADER
 #include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
@@ -37,6 +38,8 @@ static Tile s_scratch_tile[4];
 /* Pose identity for each native double-buffered fighter room. Art stays in ROM. */
 static u8 s_battle_poses[FIGHTERS][FIGURE_ROOMS];
 static u32 s_battle_pose_valid;
+/* Packed GBA entries for the currently published native Battle text page. */
+static u16 s_battle_window_text[6][32];
 static Cell s_scratch_cells[64];
 static TileMap *s_map_at_map;
 static u32 s_map_at_x, s_map_at_y;
@@ -198,6 +201,17 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
 void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
 {
     if (set == NULL || tiles == NULL || count == 0u) { return; }
+    if ((set == &effect_layer_tiles || set == &field_over_tiles) && tiles == battle_font) {
+        /* Reserve tile 256 as transparent. Font pixels 0..3 become 1..4,
+         * allowing opaque text backgrounds without another hardware layer. */
+        for (u32 i = 0; i < count && i < 256u; i++) {
+            write_text_tile_vram_4bpp(2u, i, &tiles[i]);
+        }
+        Tile empty = { 0 };
+        write_tile_vram_4bpp(2u, 256u, &empty);
+        set->version++;
+        return;
+    }
     if (set == &menu_front_tiles || set == &world_layer_3_tiles ||
         set == &effect_layer_tiles || set == &scene_over_tiles) {
         /* 2bpp layer-3 tiles live in CBB 2 (BG2) without overwriting CBB 0 ground/menu tiles. */
@@ -282,6 +296,16 @@ void map_changed(TileMap *map, u32 y, u32 rows)
 void map_put(TileMap *map, u32 x, u32 y, Cell cell)
 {
     if (map == NULL) { return; }
+    if (map == &field_maps[LAYER_3] && x < 32u &&
+        y >= FIELD_BATTLE_ROWS + 1u && y < FIELD_BATTLE_ROWS + 7u &&
+        cell.tile >= FIELD_OVER_LETTERS && cell.tile < FIELD_OVER_LETTERS + 256u) {
+        Cell packed = cell;
+        packed.tile -= FIELD_OVER_LETTERS;
+        packed.palette = cell.palette == 3u ? 15u : 14u;
+        s_battle_window_text[y - FIELD_BATTLE_ROWS - 1u][x] = gba_cell_se(&packed, 0u);
+        map->version++;
+        return;
+    }
     u32 sbb = tilemap_sbb(map);
     if (sbb != 0u) {
         u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile : picture.layer[LAYER_2].first_tile;
@@ -509,11 +533,34 @@ void picture_send(void)
         for (u16 i = 0; i < 128u; i++) {
             pal_obj_mem[128u + i] = picture.more_colours[i];
         }
+        bool windows = battle_screen.layout != LAYOUT_LEAVING &&
+                       battle_screen.layout != LAYOUT_NO_WINDOWS;
+        if (windows) {
+            /* The GBA has 20 visible tile rows. Fit the native six-row page
+             * at either edge without changing Battle's commands or text. */
+            u32 top = battle_screen.windows_low ? 14u : 0u;
+            for (u32 i = 0; i < 1024u; i++) { se_mem[22][i] = 256u; }
+            for (u32 y = 0; y < 6u; y++) {
+                for (u32 x = 0; x < 30u; x++) {
+                    se_mem[22][(top + y) * 32u + x] = s_battle_window_text[y][x];
+                }
+            }
+            for (u32 bank = 0; bank < 2u; bank++) {
+                for (u32 c = 0; c < 4u; c++) {
+                    gba_video_set_bg_palette((14u + bank) * 16u + c + 1u,
+                                             picture.colours[(2u + bank) * 4u + c]);
+                }
+            }
+            REG_DISPCNT |= DCNT_BG2;
+        } else {
+            REG_DISPCNT &= ~DCNT_BG2;
+        }
     }
     gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
     gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
     if (is_pic_mode_active()) {
         gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);
+        if (picture.sprite_tiles == &battle_sprite_tiles) { gba_video_set_scroll(2, 0, 0); }
     }
     flush_sprites_oam();
 }
