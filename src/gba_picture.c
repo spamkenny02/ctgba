@@ -17,6 +17,7 @@
 #define OBJECT_LEADER GBA_FIELD_OBJECT_LEADER
 #include "btlgfx/btlgfx_figures.h"
 #include "btlgfx/btlgfx_screen.h"
+#include "btlgfx/btlgfx_menus.h"
 #undef OBJECT_LEADER
 #include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
@@ -539,10 +540,16 @@ void picture_send(void)
             /* The GBA has 20 visible tile rows. Fit the native six-row page
              * at either edge without changing Battle's commands or text. */
             u32 top = battle_screen.windows_low ? 14u : 0u;
+            /* The panel reserves an empty column before HP (or the names
+             * when gauges precede them). Remove that spacer to keep the
+             * complete gauge and MP value inside the GBA's 30 columns. */
+            bool panel = battle_menu.level == LEVEL_COMMANDS || battle_menu.put_aside;
+            u32 spacer = battle_menu.gauges == GAUGES_WITH_NAMES ? 19u : 18u;
             for (u32 i = 0; i < 1024u; i++) { se_mem[22][i] = 256u; }
             for (u32 y = 0; y < 6u; y++) {
                 for (u32 x = 0; x < 30u; x++) {
-                    se_mem[22][(top + y) * 32u + x] = s_battle_window_text[y][x];
+                    u32 source = x + (panel && x >= spacer ? 1u : 0u);
+                    se_mem[22][(top + y) * 32u + x] = s_battle_window_text[y][source];
                 }
             }
             for (u32 bank = 0; bank < 2u; bank++) {
