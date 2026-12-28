@@ -381,15 +381,7 @@ void picture_send(void)
     }
     if (has_bg_pal) {
         for (u16 i = 0; i < 128u; i++) {
-            u16 colour = picture.colours[i];
-            /* The 1000 AD world data contains one stray pure-red marker in the
-             * BG0 palette.  It is not referenced by any valid world landmark.
-             * Match the exact SNES red and replace it with the surrounding
-             * forest shade while the World renderer is active. */
-            if (picture.sprite_tiles == &world_sprite_tiles && colour == RGB15(18, 0, 0)) {
-                colour = RGB15(8, 12, 8);
-            }
-            gba_video_set_bg_palette(i, colour);
+            gba_video_set_bg_palette(i, picture.colours[i]);
         }
     }
     dma3_cpy(pal_obj_mem, &picture.colours[128], 128u * sizeof(u16));

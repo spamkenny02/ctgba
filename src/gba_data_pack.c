@@ -122,6 +122,12 @@ const void *data_section(const char *name, size_t size, u32 count, u32 *found)
 BlockSet data_blocks(const char *name, u32 count)
 {
     BlockSet out = { NULL, NULL, 0u };
+    /* GBA is 240x160 (narrower than SNES 256px): skip widescreen 256x32
+     * world_long_layer_3_maps so WorldLoadLongLayer3() never overflows
+     * gba_picture.c's 384-byte s_scratch_cells[64] buffer by 48 KB. */
+    if (name != NULL && strcmp(name, "world_long_layer_3_maps") == 0) {
+        return out;
+    }
     const GbaDataEntry *e = find_entry(name);
     if (e == NULL || e->is_blocks == 0u) {
         return out;
