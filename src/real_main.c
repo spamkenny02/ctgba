@@ -279,6 +279,7 @@ int main(void)
         if (gba_restart_requested) {
             extern int MenuSaveCheck(unsigned place);
             extern void MenuSaveRead(unsigned place);
+            extern void MenuNewGameMemory(void);
             gba_restart_requested = false;
             bool continue_game = gba_run_title_screen();
             flow_restart();
@@ -292,6 +293,13 @@ int main(void)
                         break;
                     }
                 }
+            } else {
+                MenuNewGameMemory();
+                game.begun = true;
+                game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
+                for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
+                game.march[0] = CRONO;
+                game.story[0] = 0;
             }
             if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
                 for (u16 i = 0; i < 240u; i++) {
