@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Dernier ajout de rendu Battle — transfert des palettes propres aux curseurs/chiffres/états vers les banques OBJ 8..15. ROM 16 785 292 octets et régression `[ALL PASS]`, sans hausse de RAM. Les poses des combattants nécessitent encore un remappage de leurs tuiles logiques vers la VRAM GBA et ne sont pas validées visuellement.
+
 Correctif Battle suivant — allocation privée des tables de lignes ramenée de 293 760 à 15 232 octets via `include/gba_battle_lines.h`. Entrée réelle dans BattleGfxFrameWork observée dans le diagnostic Truce Canyon et tables allouées en EWRAM. ROM principale 16 785 260 octets, `[ALL PASS]`. Affichage des combattants, ATB, victoire et retour Field restent à vérifier.
 
 Dernier correctif local après `d3c2a50` — bornage des producteurs de fenêtres aux 224 lignes natives via `include/gba_window_bounds.h`. Il supprime une corruption mémoire observée pendant la transition vers Battle. ROM principale 16 785 388 octets, régression `[ALL PASS]`, EWRAM libre 2 228 octets, pile IWRAM libre 5 144 octets. L'entrée Battle et son retour restent à valider. Voir le diagnostic détaillé dans `HANDOFF.md`.

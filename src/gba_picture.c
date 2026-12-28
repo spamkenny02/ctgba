@@ -427,6 +427,15 @@ void picture_send(void)
     for (u16 i = 0; i < 128u; i++) {
         pal_obj_mem[i] = picture.colours[128u + i];
     }
+    if (picture.sprite_tiles == &battle_sprite_tiles) {
+        /* Battle menus, damage digits and status marks own palettes 8 onward.
+         * GBA exposes eight additional banks. Copy halfwords as for banks 0-7
+         * because the native Picture palette storage may be only 2-byte aligned.
+         */
+        for (u16 i = 0; i < 128u; i++) {
+            pal_obj_mem[128u + i] = picture.more_colours[i];
+        }
+    }
     gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
     gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
     if (is_pic_mode_active()) {
