@@ -220,29 +220,20 @@ static void sync_native_dialogue_bg2(void)
     s_was_open = true;
 }
 
-int main(void)
+static void configure_game_video(void)
 {
-    irq_init(NULL);
-    irq_add(II_VBLANK, NULL);
-
-    gba_state_init();
-    data_load(false);
-    gba_video_init();
-    gba_music_init();
-    bool want_continue = gba_run_title_screen();
-
-    picture_reset();
-    hide_all_oam();
-
     REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ | DCNT_OBJ_1D;
     REG_BG0CNT  = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(1);
     REG_BG1CNT  = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(2);
     gba_ui_init();
+}
 
-    /* Load saved game if CONTINUER was chosen and a valid slot exists; otherwise start Place 1. */
+static void start_or_load_game(bool want_continue)
+{
     extern void MenuNewGameMemory(void);
     extern int  MenuSaveCheck(unsigned place);
     extern void MenuSaveRead(unsigned place);
+    extern void gba_world_stream_reset(void);
     bool loaded_save = false;
     if (want_continue) {
         for (unsigned slot = 0; slot < 3u; slot++) {
@@ -261,7 +252,7 @@ int main(void)
         game.march[0] = CRONO;
         game.story[0] = 0;
     }
-
+    gba_world_stream_reset();
     if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
         for (u16 i = 0; i < 240u; i++) {
             gba_video_set_bg_palette(i, s_place_cache.palette[i]);
@@ -269,6 +260,25 @@ int main(void)
         gba_video_set_brightness(15);
         s_last_place = game.arrival.place;
     }
+}
+
+int main(void)
+{
+    irq_init(NULL);
+    irq_add(II_VBLANK, NULL);
+
+    gba_state_init();
+    data_load(false);
+    gba_video_init();
+    gba_music_init();
+    bool want_continue = gba_run_title_screen();
+
+    picture_reset();
+    hide_all_oam();
+    configure_game_video();
+
+    /* Load saved game if CONTINUER was chosen and a valid slot exists; otherwise start Place 1. */
+    start_or_load_game(want_continue);
     gba_video_vblank_flush();
 
     u16 frame = 0;
@@ -277,37 +287,14 @@ int main(void)
         VBlankIntrWait();
         gba_input_poll();
         if (gba_restart_requested) {
-            extern int MenuSaveCheck(unsigned place);
-            extern void MenuSaveRead(unsigned place);
-            extern void MenuNewGameMemory(void);
             gba_restart_requested = false;
             bool continue_game = gba_run_title_screen();
             flow_restart();
             picture_reset();
             hide_all_oam();
+            configure_game_video();
             last_fw = NULL;
-            if (continue_game) {
-                for (unsigned slot = 0; slot < 3u; slot++) {
-                    if (MenuSaveCheck(slot) == 0) {
-                        MenuSaveRead(slot);
-                        break;
-                    }
-                }
-            } else {
-                MenuNewGameMemory();
-                game.begun = true;
-                game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
-                for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
-                game.march[0] = CRONO;
-                game.story[0] = 0;
-            }
-            if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
-                for (u16 i = 0; i < 240u; i++) {
-                    gba_video_set_bg_palette(i, s_place_cache.palette[i]);
-                }
-                gba_video_set_brightness(15);
-                s_last_place = game.arrival.place;
-            }
+            start_or_load_game(continue_game);
             gba_video_vblank_flush();
         }
         flow_run(GameMain);
