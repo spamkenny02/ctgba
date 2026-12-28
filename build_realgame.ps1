@@ -39,6 +39,10 @@ try {
     }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -include "include/gba_map_load_guard.h" -c "../ct/src/world/map_load.c" -o "build/map_load.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_world.a build/map_load.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc "-specs=gba_ct.specs" -mthumb -mthumb-interwork "-Wl,-Map,build/ct_gba_realgame.map" @objs "-L$libtoncLib" -ltonc -lm -o build/ct_gba_realgame.elf
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $size build/ct_gba_realgame.elf
