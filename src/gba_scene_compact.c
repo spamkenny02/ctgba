@@ -189,8 +189,30 @@ void SceneWarpSetUp(void)
     memcpy(screen_colours, shown_colours, sizeof(screen_colours));
 }
 void SceneWarpWindow(void) {}
-void SceneWarpColumns(void) {}
-void SceneWarpSendColumns(void) {}
-void SceneWarpColoursOut(void) {}
-void SceneWarpColoursBack(void) {}
-void SceneWarpColoursLast(void) {}
+void SceneWarpColumns(void)
+{
+    if (scene_moving.warp.frames_left != 0u) {
+        scene_moving.warp.frames_left--;
+    }
+}
+
+void SceneWarpSendColumns(void)
+{
+    /* The compact renderer keeps the valid field layers from setup. */
+}
+
+void SceneWarpColoursOut(void)
+{
+    SceneReplaceTask(RUN_WARP_COLOURS_BACK);
+}
+
+void SceneWarpColoursBack(void)
+{
+    SceneReplaceTask(RUN_WARP_COLOURS_LAST);
+}
+
+void SceneWarpColoursLast(void)
+{
+    picture.sub = 0;
+    SceneEndTask();
+}
