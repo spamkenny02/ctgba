@@ -31,10 +31,10 @@ python tools/test_realgame.py
 - **Toutes les `7 / 7` bibliothèques `native/ct` linkées (`413` objets, 0 stub de gameplay)** :
   `libct_field.a` (`83`), `libct_battle.a` (`54`), `libct_btlgfx.a` (`92`), `libct_menu.a` (`55`), `libct_world.a` (`60`), `libct_scene.a` (`33`, compacté via `src/gba_scene_compact.c`), `libct_data.a` (`36`), `text_*.o` (`6`), `sys_obj` (`3`).
 - **Pack de données zéro-copie (`ct_gamedata.bin`)** : `31 / 31` modules, `32 / 32` `data_bind_*()`, `420` sections alignées 4 octets (`13,66 MB`). `side_set_of_place` pointé sur `s_no_sides[512]` (`0xFF`, `PLACE_HAS_NO_SIDES`).
-- **Taille & validité** : `16 785 276 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
+- **Taille & validité** : `16 785 500 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
 - **Budget RAM GBA (vérifié automatiquement par `tools/test_realgame.py` via `arm-none-eabi-nm`)** :
   - `EWRAM` : `0x02000000..0x0203F74C` (**`2 228 B` libres** sous `0x02040000`).
-  - `IWRAM` : `__data_end__ = 0x03006AD8` (**`5 160 B` de pile libre** sous `__sp_usr = 0x03007F00`).
+  - `IWRAM` : `__data_end__ = 0x03006AE8` (**`5 144 B` de pile libre** sous `__sp_usr = 0x03007F00`).
 - **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (`Title RMS ~303`, `FieldRunPlace RMS ~3677`, avancement dialogue via `A`).
 - **Instrumentation non invasive (`tools/gba_probe.py`)** : lit directement `VRAM=0x001000`, `IWRAM=0x019000`, `EWRAM=0x021000`, `SP=0x54`, `PC=0x5C` dans le savestate `mgba_libretro.dll` (**0 surcoût ROM/EWRAM**).
 
@@ -45,9 +45,9 @@ python tools/test_realgame.py
 | Moteur | État | Détails clés |
 |---|---|---|
 | **Écran titre (`gba_title_screen.c`)** | Validé | Mode 1, pendule affine hardware (`BG2`), logo `CHRONO TRIGGER`, aiguilles dorées, musique `0x30`, détection auto **`CTS1` SRAM** (`> NOUVELLE / CONTINUER`). |
-| **Field (`GameMain` / `FieldRunPlace`)** | Validé | `Place 1` (`Crono's House 1F`) et `Place 2` (`Bedroom 2F`) : décor complet, vrais sprites `field_figures` triés en Y avec `hflip` par tuile, dialogue proportionnel `BG2`, marche libre, musique *Peaceful Days*. |
+| **Field (`GameMain` / `FieldRunPlace`)** | **Validé (jouable)** | `Place 1` (`Crono's House 1F`) et `Place 2` (`Bedroom 2F`) : décor complet, vrais sprites `field_figures` triés en Y avec `hflip` par tuile, dialogue proportionnel `BG2`, musique *Peaceful Days*. **`55c4a98`** : ajout de `pads_read()` manquant + sauvegarde/restauration de `walk_step` / `field_view_align` au retour des overlays (`MENU_NAMING` écrasait `walk_step.leader_height` de `1` à `0`). |
 | **SRAM & redémarrage (`CTS1`)** | Validé bout-en-bout | `MenuSaveWrite(0)` (`1 824 B`, marge `216 B`) → `system_restart()` → Mode 0 restauré (`5fd04ff`) → `> CONTINUER` → `MenuSaveRead(slot)` rejoué après `start_game()` (`de5ef0e`) → **`Place 2` restaurée intégralement** (`diag_sram2_place2.png`). |
-| **World (`WorldRun`, `8 / 8` époques)** | **Pixel-perfect (`0x1F0..0x1F7`)** | **Overflows `48 Ko`/`72 Ko` neutralisés (`0d5a922`, `58b6474`, `23a67fb`)** via `data_blocks()` + `include/gba_map_load_guard.h` (`map_load.c` réinjecté dans `libct_world.a`) + **copie 16-bit de `pal_obj_mem` (`4b91988`)** + `CBB 4 = 1 024` tuiles (`3337d4e`). Les 8 époques (`1000 AD`, `600 AD`, `2300 AD`, `65M BC`, `12000 BC` `0x1F4`, Zeal `0x1F5`, `0x1F6`, `0x1F7`) tournent sans crash ni corruption avec **Crono pixel-perfect**. |
+| **World (`WorldRun`, `8 / 8` époques + sortie réelle)** | **Pixel-perfect (`0x1F0..0x1F7`)** | **Overflows `48 Ko`/`72 Ko` neutralisés (`0d5a922`, `58b6474`, `23a67fb`)** + **copie 16-bit de `pal_obj_mem` (`4b91988`)** + `CBB 4 = 1 024` tuiles (`3337d4e`) + **inversion priorité `BG0`/`BG1` pour Zeal `0x1F5` (`c5d4331`)**. Les 8 époques sont **100 % pixel-perfect** (`diag_world_1f5_palace_fixed.png`), et la **sortie réelle jouable** `Title → House 1F → MENU_NAMING → marche → exit[13,10] → World 1000 AD → scroll` est **validée en live** (`real_transition_world_1000ad.png`, `real_transition_world_scrolled.png`, mouettes animées, `RMS = 3765,6`). |
 | **Menu (`MenuOpen`)** | Validé (`60 FPS`) | **`10b6466`** : les **8 portraits (`menu_face_tiles`, `1024..1311`)** sont remappés dans les 332 tuiles vierges de `menu_loaded_tiles` (`508..759` et `408..443`, **0 RAM**). **Lucca** (`diag_mainmenu_portrait_fixed.png`) et **Crono** (`diag_real_mainmenu.png` : `LV 1`, `HP 70/70`, `MP 8/8`, `Lightning`, équipement, 6 icônes) sont **100 % pixel-perfect**, et retour **`B` → `Field`** validé (`diag_mainmenu_field_back.png`). |
 | **Battle (`BattleRun` / `btlgfx`)** | Live (autonome) | Tourne sans crash sur fond Field préservé (`hide_all_oam()` efficace, cadre/curseur doré visible dans `diag_battle_f180.png`, `RMS = 4138 → 5728`). Reste à tester via un vrai déclenchement `Field → Battle → Field`. |
 | **Scene (`SceneRun`)** | Stable (autonome) | `SCENE_FUTURE` et `SCENE_WARP` (`gba_scene_compact.c` reconstruit dans `libct_scene.a`, `829a0a4`) bouclent proprement dans `VBlankIntrWait` (`PC = 0x000001f8`, `SP = 0x03007de4`), encore noirs sans scène préalable. |
@@ -79,11 +79,7 @@ python tools/test_realgame.py
 ---
 
 ## 5. Feuille de route pour le prochain LLM
-1. **Finaliser `WorldRun()` (`1000 AD`)** :
-   - Le test `BG0 seul` (`world_bg0_only.png`) montre que `BG0` (`Guardia Castle`, forêts, Truce) est propre.
-   - Vérifier la couche `BG1` (`layer 1` : océan / côte / sol) et l'alignement `scroll_x/scroll_y` / `first_tile` dans `gba_world_stream_layers()` (`src/gba_picture.c`).
-   - Identifier l'origine du petit marqueur carré rouge central (vérifier `oam_mem` / `picture.sprites[]` en mode `World`).
-   - Tester la sortie réelle `Crono's House 1F → World Map` (contourner Mom et le chat qui bloquent la trajectoire scriptée sud dans le test headless).
+1. **`Field → World 1000 AD`** *(validé)* : sortie réelle jouable vérifiée (`real_transition_world_1000ad.png`, `real_transition_world_scrolled.png`) et `8 / 8` époques pixel-perfect dont Zeal `0x1F5` (`c5d4331`).
 2. **Finaliser `BattleRun()` (`btlgfx` + ATB)** :
    - Tester un vrai déclenchement `Field → Battle → Field` (pour conserver `screen_colours` et le décor de la salle sous `BattleRun()`).
    - Vérifier les sprites combattants, la fenêtre ATB (`effect_layer_tiles` sur `BG2`), les commandes Attaquer / Tech / Objet, la victoire et le retour propre en `Field`.
