@@ -14,6 +14,7 @@
 View view = { .margin = 0, .margin_rows = 0 };
 
 static const FrameWork *s_cur_framework;
+volatile bool gba_restart_requested;
 
 const FrameWork *system_frame_work(const FrameWork *work)
 {
@@ -23,7 +24,7 @@ const FrameWork *system_frame_work(const FrameWork *work)
 }
 
 const FrameWork *system_frame_work_now(void) { return s_cur_framework; }
-void system_restart(void) {}
+void system_restart(void) { gba_restart_requested = true; }
 void quick_save_return(void)
 {
     /* Preserve loaded saves and custom starting arrivals when game.begun is already true. */

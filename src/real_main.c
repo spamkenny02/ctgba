@@ -28,6 +28,7 @@ extern void MenuFrameWork(void);
 extern void WorldFrameWork(void);
 extern void BattleGfxFrameWork(void);
 extern void SceneFrameWork(void);
+extern volatile bool gba_restart_requested;
 
 static EWRAM_BSS GbaLoadedPlace s_place_cache;
 static u16 s_last_place = 0xFFFFu;
@@ -275,6 +276,32 @@ int main(void)
     for (;;) {
         VBlankIntrWait();
         gba_input_poll();
+        if (gba_restart_requested) {
+            extern int MenuSaveCheck(unsigned place);
+            extern void MenuSaveRead(unsigned place);
+            gba_restart_requested = false;
+            bool continue_game = gba_run_title_screen();
+            flow_restart();
+            picture_reset();
+            hide_all_oam();
+            last_fw = NULL;
+            if (continue_game) {
+                for (unsigned slot = 0; slot < 3u; slot++) {
+                    if (MenuSaveCheck(slot) == 0) {
+                        MenuSaveRead(slot);
+                        break;
+                    }
+                }
+            }
+            if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
+                for (u16 i = 0; i < 240u; i++) {
+                    gba_video_set_bg_palette(i, s_place_cache.palette[i]);
+                }
+                gba_video_set_brightness(15);
+                s_last_place = game.arrival.place;
+            }
+            gba_video_vblank_flush();
+        }
         flow_run(GameMain);
         const FrameWork *fw = system_frame_work_now();
         void (*cur_fw)(void) = (fw != NULL) ? fw->run : NULL;
