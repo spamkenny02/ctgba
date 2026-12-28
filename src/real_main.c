@@ -30,11 +30,37 @@ extern void BattleGfxFrameWork(void);
 extern void SceneFrameWork(void);
 extern volatile bool gba_restart_requested;
 
+extern bool gba_scene_warp_params(u16 *phase, u8 *slope);
+
 static EWRAM_BSS GbaLoadedPlace s_place_cache;
 static u16 s_last_place = 0xFFFFu;
 static WalkStep s_saved_walk_step;
 static u8 s_saved_view_align;
 static bool s_has_saved_walk;
+
+static volatile u16 s_warp_base_x0, s_warp_base_x1;
+static volatile u16 s_warp_isr_phase;
+static volatile u8  s_warp_isr_amp;
+static bool s_warp_hblank_on;
+
+static const s8 k_warp_sin[32] = {
+      0,   6,  12,  18,  23,  27,  30,  31,
+     32,  31,  30,  27,  23,  18,  12,   6,
+      0,  -6, -12, -18, -23, -27, -30, -31,
+    -32, -31, -30, -27, -23, -18, -12,  -6
+};
+
+IWRAM_CODE static void warp_hblank_isr(void)
+{
+    u16 y = REG_VCOUNT;
+    if (y >= 160u) {
+        return;
+    }
+    int s = k_warp_sin[((y >> 2) + (s_warp_isr_phase >> 2)) & 31u];
+    int dx = (s * (int)s_warp_isr_amp) >> 4;
+    REG_BG0HOFS = (u16)(s_warp_base_x0 + dx);
+    REG_BG1HOFS = (u16)(s_warp_base_x1 - (dx >> 1));
+}
 
 static void hide_all_oam(void)
 {
@@ -340,11 +366,35 @@ int main(void)
                 REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(zeal ? 1 : 2);
             }
             picture_send();
+            if (cur_fw == SceneFrameWork) {
+                u16 wphase = 0u;
+                u8 wslope = 0u;
+                if (gba_scene_warp_params(&wphase, &wslope)) {
+                    s_warp_base_x0 = (u16)picture.layer[LAYER_1].scroll_x;
+                    s_warp_base_x1 = (u16)picture.layer[LAYER_2].scroll_x;
+                    s_warp_isr_phase = wphase;
+                    s_warp_isr_amp = (u8)(wslope ? (wslope * 3u) : 6u);
+                    if (!s_warp_hblank_on) {
+                        irq_add(II_HBLANK, warp_hblank_isr);
+                        s_warp_hblank_on = true;
+                    }
+                } else if (s_warp_hblank_on) {
+                    irq_disable(II_HBLANK);
+                    s_warp_hblank_on = false;
+                }
+            } else if (s_warp_hblank_on) {
+                irq_disable(II_HBLANK);
+                s_warp_hblank_on = false;
+            }
             if (cur_fw == WorldFrameWork) {
                 extern void gba_world_stream_layers(void);
                 gba_world_stream_layers();
             }
         } else {
+            if (s_warp_hblank_on) {
+                irq_disable(II_HBLANK);
+                s_warp_hblank_on = false;
+            }
             REG_DISPCNT |= DCNT_BG0 | DCNT_BG1 | DCNT_BG2;
             REG_BG0CNT &= ~BG_8BPP;
             bool left_pic_mode = (last_fw == MenuFrameWork ||

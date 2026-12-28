@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Onde `SCENE_WARP` hardware (`II_HBLANK`) implémentée dans `src/gba_scene_compact.c` / `src/real_main.c` (`0 B` d'EWRAM supplémentaire, `BG0`/`BG1` en contre-phase pilotés par `scene_moving.warp.slope`, désactivée hors Warp). Captures live vérifiées sur diagnostic forcé (`diag_warp_wave_f1200.png`, `diag_warp_wave_f1800.png`). ROM `16 798 604 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
+
 Escalier nord de Leene Square débloqué — la table des bordures GBA utilisait 512 octets pour une API native de 512 mots 16 bits, provoquant des lectures hors limites dans les lieux supérieurs à 255. Table typée via le header natif, constante en ROM, et contrôle des 512 entrées ajouté à la régression. Passage naturel Place 5 → Place 439 puis marche au-delà du blocage observés. Reproduction : `python tools/test_leene_progress.py --north-gate`. ROM 16 798 108 octets, EWRAM libre 1 820 octets, pile libre 5 648 octets, `[ALL PASS]`. La progression vers Marle reste à poursuivre.
 
 Progression naturelle jusqu'à Leene Square vérifiée — nouvelle partie, dialogues, nommage, sortie maison, World et entrée Place 5 avec touches uniquement (`tools/test_leene_progress.py`). Le streaming Field corrige le joueur hors caméra sur les grandes cartes au-delà de 512×512, en utilisant les métatuiles natives. ROM actuelle 16 797 100 octets, EWRAM libre 1 820 octets, pile libre 5 136 octets, régression `[ALL PASS]`. Rencontre avec Marle et progression jusqu'au portail restent à poursuivre.

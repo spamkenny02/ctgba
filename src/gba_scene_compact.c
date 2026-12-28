@@ -189,9 +189,26 @@ static void colour_effects(ColourFadeKind kind, u8 speed, u8 from, u8 to)
     }
 }
 
+static u16 s_warp_phase;
+static u8  s_warp_slope;
+static bool s_warp_active;
+
+bool gba_scene_warp_params(u16 *phase, u8 *slope)
+{
+    if (!s_warp_active) {
+        return false;
+    }
+    if (phase != NULL) { *phase = s_warp_phase; }
+    if (slope != NULL) { *slope = s_warp_slope; }
+    return true;
+}
+
 void SceneWarpSetUp(void)
 {
     bool short_form = (scene_number & SCENE_SHORT) != 0;
+    s_warp_phase = 0u;
+    s_warp_slope = 0u;
+    s_warp_active = true;
     SceneScriptStart(VIEW_OBJECT, short_form ? SCRIPT_WARP_SHORT : SCRIPT_WARP);
     SceneScriptStart(MOVING_OBJECT, short_form ? SCRIPT_WARP_GROUND_SHORT : SCRIPT_WARP_GROUND);
     SceneScriptRun(VIEW_OBJECT);
@@ -220,6 +237,8 @@ void SceneWarpColumns(void)
     u8 slope = scene_moving.warp.slope & 7u;
     scene_moving.warp.slope = slope;
     scene_moving.warp.frames_left--;
+    s_warp_slope = slope;
+    s_warp_phase = (u16)(s_warp_phase + (slope ? (u16)(slope * 2u) : 2u));
 }
 
 void SceneWarpSendColumns(void)
@@ -246,6 +265,7 @@ void SceneWarpColoursBack(void)
 void SceneWarpColoursLast(void)
 {
     if (scene_colour_fades[0].kind == FADE_NONE) {
+        s_warp_active = false;
         picture.sub = 0;
         colour_effects(FADE_LIGHT, ((scene_number & SCENE_SHORT) != 0) ? 8 : 3, 0xFF, 0);
         SceneEndTask();
