@@ -8,6 +8,7 @@
 #include "scene/scene_routines.h"
 #include "scene/scene_state.h"
 #include "scene/scene_video.h"
+#include "system/window_shapes.h"
 #include "video/picture.h"
 #include <string.h>
 
@@ -188,7 +189,12 @@ void SceneWarpSetUp(void)
     SceneNoColourFades();
     memcpy(screen_colours, shown_colours, sizeof(screen_colours));
 }
-void SceneWarpWindow(void) {}
+void SceneWarpWindow(void)
+{
+    enum { WIPE_WINDOW = 1 };
+    (void)WindowWipeStep();
+    WindowWipeDraw(WIPE_WINDOW);
+}
 void SceneWarpColumns(void)
 {
     if (scene_moving.warp.frames_left != 0u) {
