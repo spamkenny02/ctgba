@@ -32,6 +32,7 @@ static Cell s_scratch_cells[64];
 static TileMap *s_map_at_map;
 static u32 s_map_at_x, s_map_at_y;
 
+extern TileSet menu_tiles;
 extern TileSet menu_front_tiles;
 extern TileSet menu_sprite_tiles;
 extern TileSet world_layer_3_tiles;
@@ -40,6 +41,22 @@ extern TileSet effect_layer_tiles;
 extern TileSet battle_sprite_tiles;
 extern TileSet scene_over_tiles;
 extern TileSet scene_sprite_tiles;
+
+#define MENU_FACES_FIRST  1024u
+#define MENU_FACE_TILES   36u
+#define MENU_FACES_COUNT  8u
+
+static inline u32 menu_face_vram_tile(u32 tile)
+{
+    /* Remap SNES TILES_FACES (1024..1311, 8 faces x 36 tiles) into verified
+     * blank slots of menu_loaded_tiles: 508..759 (faces 0..6) and 408..443
+     * (face 7), keeping all 8 portraits simultaneously resident in CBB 0..1. */
+    u32 idx = tile - MENU_FACES_FIRST;
+    if (idx < 7u * MENU_FACE_TILES) {
+        return 508u + idx;
+    }
+    return 408u + (idx - 7u * MENU_FACE_TILES);
+}
 
 static bool is_pic_mode_active(void)
 {
@@ -57,7 +74,13 @@ static Tile s_over_letters[CT_TEXT_COUNT];
 
 static inline u16 gba_cell_se(const Cell *c, u16 first_tile)
 {
-    u16 tid = (u16)((c->tile + first_tile) & 0x03FFu);
+    u32 raw_tid = (u32)c->tile + first_tile;
+    if (picture.sprite_tiles == &menu_sprite_tiles &&
+        raw_tid >= MENU_FACES_FIRST &&
+        raw_tid < (MENU_FACES_FIRST + MENU_FACES_COUNT * MENU_FACE_TILES)) {
+        raw_tid = menu_face_vram_tile(raw_tid);
+    }
+    u16 tid = (u16)(raw_tid & 0x03FFu);
     return (u16)(tid |
                  ((u16)(c->hflip & 1u) << 10) |
                  ((u16)(c->vflip & 1u) << 11) |
@@ -169,6 +192,14 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
     }
     /* Skip 2bpp layer-3 (4-colour) tiles so they never overwrite 4bpp CBB0 ground tiles. */
     if (set->colours == 4u) { return; }
+    if (set == &menu_tiles && first >= MENU_FACES_FIRST &&
+        first < (MENU_FACES_FIRST + MENU_FACES_COUNT * MENU_FACE_TILES)) {
+        for (u32 i = 0; i < count && (first + i) < (MENU_FACES_FIRST + MENU_FACES_COUNT * MENU_FACE_TILES); i++) {
+            write_tile_vram_4bpp(0u, menu_face_vram_tile(first + i), &tiles[i]);
+        }
+        set->version++;
+        return;
+    }
     u32 cbb = tileset_cbb(set);
     /* Both CBB 0..1 (BG) and CBB 4..5 (OBJ) hold 1024 4bpp tiles (32 KB) in Mode 0. */
     u32 max_tile = 1024u;
