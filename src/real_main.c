@@ -233,12 +233,15 @@ static void start_or_load_game(bool want_continue)
     extern void MenuNewGameMemory(void);
     extern int  MenuSaveCheck(unsigned place);
     extern void MenuSaveRead(unsigned place);
+    extern void gba_set_pending_save_slot(u8 slot);
     extern void gba_world_stream_reset(void);
     bool loaded_save = false;
+    gba_set_pending_save_slot(0xFFu);
     if (want_continue) {
         for (unsigned slot = 0; slot < 3u; slot++) {
             if (MenuSaveCheck(slot) == 0 /* SAVED_GOOD */) {
                 MenuSaveRead(slot);
+                gba_set_pending_save_slot((u8)slot);
                 loaded_save = true;
                 break;
             }

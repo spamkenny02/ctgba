@@ -25,14 +25,31 @@ const FrameWork *system_frame_work(const FrameWork *work)
 
 const FrameWork *system_frame_work_now(void) { return s_cur_framework; }
 void system_restart(void) { gba_restart_requested = true; }
+static u8 s_pending_save_slot = 0xFFu;
+
+void gba_set_pending_save_slot(u8 slot)
+{
+    s_pending_save_slot = slot;
+}
+
 void quick_save_return(void)
 {
-    /* Preserve loaded saves and custom starting arrivals when game.begun is already true. */
+    /* GameMain() calls start_game() which memsets game up to story before
+     * calling quick_save_return(). Restore the selected save slot here so
+     * CONTINUER survives start_game() with zero extra EWRAM buffer. */
+    if (s_pending_save_slot < 3u) {
+        extern void MenuSaveRead(unsigned place);
+        u8 slot = s_pending_save_slot;
+        s_pending_save_slot = 0xFFu;
+        MenuSaveRead(slot);
+        return;
+    }
     if (game.begun) {
         return;
     }
-    extern const u8 first_layout[];
-    memcpy(game.settings.buttons, first_layout, sizeof(game.settings.buttons));
+    extern void MenuNewGameMemory(void);
+    MenuNewGameMemory();
+    game.begun = true;
     game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = 1u /* FACE_DOWN */ };
     for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
     game.march[0] = CRONO;
