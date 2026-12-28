@@ -29,7 +29,7 @@ static const GbaDataEntry *find_entry(const char *name)
 void data_load(bool in_japanese)
 {
     (void)in_japanese;
-    /* Bind all 18 packed core modules directly to GBA ROM pointers. */
+    /* Bind the 32 packed modules directly to GBA ROM pointers. */
     data_bind_field_places();
     data_bind_field_scripts();
     data_bind_field_figures();

@@ -127,7 +127,11 @@ void SoundWantEffectSet(SoundEffectSet set)
 }
 
 u8   SoundFadeLeft(void)    { return 0u; }
-u8   SoundSongMark(void)    { return 0u; }
+u8 SoundSongMark(void)
+{
+    extern u8 gba_music_song_mark(void);
+    return gba_music_song_mark();
+}
 bool SoundSongPlays(void)   { return s_song_playing; }
 u8   SoundSongVoices(void)  { return s_song_playing ? 0xFFu : 0u; }
 u8   SoundEffectLines(void) { return 0u; }

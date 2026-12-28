@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Scène Future désormais observée en live — scripts communs ajoutés au pack (426 sections), carte publiée directement, BG0 8bpp, palette 256 couleurs et cadrage 240×160. La planète et le texte du scénario sont visibles à luminosité 15 dans un diagnostic à transition forcée. La régression vérifie les six pointeurs scene_core. ROM actuelle 16 796 428 octets, EWRAM libre 1 820 octets, pile libre 5 136 octets, `[ALL PASS]`. Warp, les effets avancés et l'entrée naturelle dans Future restent à valider.
+
 Cycle Battle natif observé dans le diagnostic Truce Canyon avec départ/demande forcés — commandes, attaque, HP ennemi 13→0, puis retour effectif au Field avec battle_done et ennemi absent. La jauge tient sur 30 colonnes. ROM principale 16 786 748 octets, `[ALL PASS]`, EWRAM libre 1 820 octets, pile libre 5 144 octets. L'événement naturel du chapitre et Tech/Item ne sont pas encore validés. Voir `tools/test_battle_transition.py` et `HANDOFF.md`.
 
 Panneau Battle BG2 observé en live — Att./Tech/Item, HP 70, MP 8 et jauge ATB dans le diagnostic Truce Canyon initialisé par le vrai quick_save_return. ROM 16 786 684 octets, EWRAM libre 1 820 octets, pile libre 5 144 octets, `[ALL PASS]`. Le cadrage horizontal, les cadres/messages et la validation attaque/ennemis/victoire restent à poursuivre.

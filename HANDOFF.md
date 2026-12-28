@@ -80,6 +80,20 @@ python tools/test_realgame.py
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Scène Future, scripts communs et état courant après ff96df1
+
+Le pack omettait entièrement `convert.scene_core`, alors que data_load appelait data_bind_scene_core. Les pointeurs scene_scripts/scene_script_starts étaient nuls ; la stabilité de SceneFrameWork ne prouvait pas l'exécution des scripts. Le convertisseur est maintenant inclus. Le pack local contient 14 334 576 octets et 426 sections (32 modules). L'index et le blob assembleur sont recompilés à chaque build. La régression contrôle désormais dans le savestate que les six tables scene_core pointent dans la ROM. L'identifiant mémoire libretro 2 n'a pas fourni la bonne vue IWRAM dans cet essai ; utiliser les offsets vérifiés du savestate.
+
+Rendu Future — scene_fine_tiles est transféré en 8bpp réel dans CBB0 et BG0 passe en 8bpp. Les 256 couleurs BG sont copiées. SceneMapPut publie directement chaque cellule avec map_put, car les écritures successives via map_at scratch perdaient les cartes. scene_video.o est recompilé en renommant sa fonction SceneMapPut pour conserver les autres fonctions natives sans doublon. Les cartes scene_maps sont reconnues avant l'affectation de picture.layer. Le cadrage centre BG0 et les sprites de Future avec un décalage 8 pixels horizontal et 32 vertical. Le chemin de retour Field réactive BG0/BG1/BG2 en 4bpp.
+
+Musique — le séquenceur conserve maintenant EVENT_MARK et SoundSongMark le renvoie, avec remise à zéro lors du changement de morceau. Ce chemin n'a pas encore été testé sur une attente de marqueur non nul. Il ne faut pas attribuer le déblocage de Future à ce changement ; l'absence des scripts scene_core était le défaut prouvé.
+
+Preuve live — diagnostic `diag_future_centered` construit depuis real_main avec transition forcée vers SCENE_FUTURE après la phase Field initiale. À f2400, scene_number 7, scene_light 15, framework Scene actif et main_chain 1 niveau. Capture inspectée `diag_future_centered_f2400.png` — planète et texte « BUT... THE FUTURE REFUSED TO CHANGE! » visibles dans la fenêtre GBA. Pas encore de validation d'entrée naturelle dans cette scène ni de son redémarrage par bouton.
+
+État principal — ROM 16 796 428 octets, header 0x96/checksum 0xF0, EWRAM end 0x0203F8E4 (1 820 octets libres), IWRAM data_end 0x03006AF0 (pile 5 136 octets libres), `[ALL PASS]` incluant le contrôle scene_core. Captures titre/Field/dialogue inchangées. Les pages Battle Tech et Item ont été observées aux niveaux natifs 1 et 2 dans le diagnostic initial, mais restent vides avec les acquis/inventaire de cette partie. Aucun usage de Tech/Item n'est donc validé.
+
+À reprendre — tester SCENE_WARP et SCENE_TITLE avec les vrais scripts enfin présents, auditer les autres allocations/marges desktop des scènes, tester Future jusqu'au redémarrage, puis reprendre la progression naturelle. Les diagnostics restent sous build, sans binaires suivis.
+
 ### Diagnostic Battle du 28 décembre, après d3c2a50
 
 Cycle natif de combat observé avec le diagnostic `diag_btl_separated` — quick_save_return réel appelé, puis départ forcé Place 0x71 et demande Battle ; Crono placé deux cases à gauche de l'ennemi pour éviter la superposition créée par l'ancien diagnostic. À f3200, Battle actif, commandes et jauge visibles. Deux confirmations A (hold60/wait180, hold60/wait900) font passer les HP de l'ennemi de 13 à 0, Crono à 65. Après six séquences A hold60/wait240, retour à field_frame_work.0, field_requests.battle false, battle_done true et chaîne Flow à 2 niveaux. Puis 240 frames montrent Crono revenu dans Canyon, ennemi vaincu absent (`diag_btl_separated_field_return.png`). Ceci valide le chemin natif avec déclenchement forcé, pas encore l'événement naturel du chapitre.

@@ -80,6 +80,9 @@ typedef struct MusicTrack {
 
 static MusicTrack s_tracks[SONG_TRACKS];
 static u8  s_song_id;
+static u8  s_song_mark;
+
+u8 gba_music_song_mark(void) { return s_song_mark; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
 static u8  s_tempo_acc;
@@ -463,6 +466,9 @@ static void advance_track(MusicTrack *t)
         case EVENT_TEMPO:
             fade_set(&s_tempo, e->value ? e->value : 1);
             break;
+        case EVENT_MARK:
+            s_song_mark = e->value;
+            break;
         case EVENT_TEMPO_FADE:
             fade_start(&s_tempo, e->value ? e->value : 1, e->ticks);
             break;
@@ -550,6 +556,7 @@ void gba_music_play(u8 song_id)
     }
     memset(s_tracks, 0, sizeof(s_tracks));
     s_song_id   = song_id;
+    s_song_mark = 0u;
     s_song_vol  = sound_songs[song_id].volume ? sound_songs[song_id].volume : 200u;
     fade_set(&s_tempo, 94);
     s_tempo_acc = 0u;

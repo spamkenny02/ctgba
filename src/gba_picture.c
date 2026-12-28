@@ -55,6 +55,8 @@ extern TileSet effect_layer_tiles;
 extern TileSet battle_sprite_tiles;
 extern TileSet scene_over_tiles;
 extern TileSet scene_sprite_tiles;
+extern TileSet scene_fine_tiles;
+extern TileMap scene_maps[LAYERS];
 
 #define MENU_FACES_FIRST  1024u
 #define MENU_FACE_TILES   36u
@@ -159,6 +161,10 @@ static u32 tileset_cbb(const TileSet *set)
 
 static u32 tilemap_sbb(const TileMap *map)
 {
+    /* Scene setup writes its maps before assigning picture.layer[]. */
+    if (map == &scene_maps[LAYER_1]) { return 28u; }
+    if (map == &scene_maps[LAYER_2]) { return 24u; }
+    if (map == &scene_maps[LAYER_3]) { return 22u; }
     if (map == picture.layer[LAYER_1].map) { return 28u; }
     if (map == picture.layer[LAYER_2].map) { return 24u; }
     if (map == picture.layer[LAYER_3].map) { return 22u; }
@@ -202,6 +208,18 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
 void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
 {
     if (set == NULL || tiles == NULL || count == 0u) { return; }
+    if (set == &scene_fine_tiles) {
+        /* Text BG0 supports 512 8bpp tiles in the same 32 KiB ground area. */
+        for (u32 t = 0; t < count && first + t < 512u; t++) {
+            volatile u16 *to = (volatile u16 *)(0x06000000u + (first + t) * 64u);
+            const u8 *dots = &tiles[t].dots[0][0];
+            for (u32 p = 0; p < 64u; p += 2u) {
+                to[p / 2u] = (u16)(dots[p] | (u16)dots[p + 1u] << 8);
+            }
+        }
+        set->version++;
+        return;
+    }
     if ((set == &effect_layer_tiles || set == &field_over_tiles) && tiles == battle_font) {
         /* Reserve tile 256 as transparent. Font pixels 0..3 become 1..4,
          * allowing opaque text backgrounds without another hardware layer. */
@@ -244,6 +262,13 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
 void tiles_clear(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
+    if (set == &scene_fine_tiles) {
+        Tile empty = { 0 };
+        for (u32 t = 0; t < count && first + t < 512u; t++) {
+            tiles_write(set, first + t, &empty, 1u);
+        }
+        return;
+    }
     if (set == &battle_sprite_tiles && first == 0u) { s_battle_pose_valid = 0u; }
     if (set->colours == 4u) {
         u32 end = first + count;
@@ -313,6 +338,17 @@ void map_put(TileMap *map, u32 x, u32 y, Cell cell)
         write_cell_vram(sbb, x, y, &cell, ft);
     }
     map->version++;
+}
+
+/* The desktop SceneMapPut writes many map_at pointers then notifies a row.
+ * GBA has only a scratch cell, so publish each cell directly to VRAM. */
+void SceneMapPut(TileMap *map, u32 x, u32 y, u32 wide, u32 high, const Cell *cells)
+{
+    for (u32 row = 0; row < high; row++) {
+        for (u32 col = 0; col < wide; col++) {
+            map_put(map, x + col, y + row, *cells++);
+        }
+    }
 }
 
 void map_fill(TileMap *map, u32 x, u32 y, u32 width, u32 height, Cell cell)
@@ -400,7 +436,13 @@ static void flush_sprites_oam(void)
     u16 battle_tile = 0;
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
-        const Sprite *sp = &picture.sprites[i];
+        Sprite adjusted = picture.sprites[i];
+        if (picture.sprite_tiles == &scene_sprite_tiles &&
+            picture.layer[LAYER_1].tiles == &scene_fine_tiles) {
+            adjusted.x -= (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2;
+            adjusted.y -= (SCREEN_LINES - GBA_SCREEN_HEIGHT) / 2;
+        }
+        const Sprite *sp = &adjusted;
         if (!sp->shown) { continue; }
         u16 hf = sp->hflip ? ATTR1_HFLIP : 0u;
         u16 vf = sp->vflip ? ATTR1_VFLIP : 0u;
@@ -506,6 +548,15 @@ void gba_world_stream_layers(void)
 
 void picture_send(void)
 {
+    bool fine_scene = picture.sprite_tiles == &scene_sprite_tiles &&
+                      picture.layer[LAYER_1].tiles == &scene_fine_tiles;
+    if (fine_scene) {
+        REG_BG0CNT |= BG_8BPP;
+        REG_DISPCNT &= ~(DCNT_BG1 | DCNT_BG2);
+    } else {
+        if (REG_BG0CNT & BG_8BPP) { REG_DISPCNT |= DCNT_BG1; }
+        REG_BG0CNT &= ~BG_8BPP;
+    }
     gba_video_set_brightness(picture.off ? 0u : picture.brightness);
     if (picture.layer[LAYER_1].tiles == NULL &&
         picture.layer[LAYER_2].tiles == NULL &&
@@ -517,7 +568,7 @@ void picture_send(void)
         if (picture.colours[i] != 0u) { has_bg_pal = true; break; }
     }
     if (has_bg_pal) {
-        for (u16 i = 0; i < 128u; i++) {
+        for (u16 i = 0; i < (fine_scene ? 256u : 128u); i++) {
             gba_video_set_bg_palette(i, picture.colours[i]);
         }
     }
@@ -564,6 +615,11 @@ void picture_send(void)
         }
     }
     gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
+    if (fine_scene) {
+        gba_video_set_scroll(0,
+            picture.layer[LAYER_1].scroll_x + (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2,
+            picture.layer[LAYER_1].scroll_y + (SCREEN_LINES - GBA_SCREEN_HEIGHT) / 2);
+    }
     gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
     if (is_pic_mode_active()) {
         gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);

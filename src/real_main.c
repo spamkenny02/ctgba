@@ -342,7 +342,8 @@ int main(void)
                 gba_world_stream_layers();
             }
         } else {
-            REG_DISPCNT |= DCNT_BG2;
+            REG_DISPCNT |= DCNT_BG0 | DCNT_BG1 | DCNT_BG2;
+            REG_BG0CNT &= ~BG_8BPP;
             bool left_pic_mode = (last_fw == MenuFrameWork ||
                                   last_fw == WorldFrameWork ||
                                   last_fw == BattleGfxFrameWork ||

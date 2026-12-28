@@ -1,5 +1,7 @@
 """Automated headless regression test for build/ct_gba_realgame.gba."""
 import hashlib
+import ctypes
+import struct
 import re
 import subprocess
 import sys
@@ -13,6 +15,27 @@ NM = Path(r"D:\devkitPro\devkitARM\bin\arm-none-eabi-nm.exe")
 
 sys.path.insert(0, str(BASE / "tools"))
 import headless_test as ht
+from gba_probe import GbaProbe
+
+
+def check_scene_bindings(gba) -> None:
+    syms, _ = GbaProbe._load_symbols(ELF)
+    # Use the verified savestate layout. Libretro memory id 2 is not a
+    # reliable view of the CPU's IWRAM in this core.
+    gba.lib.retro_serialize_size.restype = ctypes.c_size_t
+    gba.lib.retro_serialize.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    gba.lib.retro_serialize.restype = ctypes.c_bool
+    size = gba.lib.retro_serialize_size()
+    state = ctypes.create_string_buffer(size)
+    assert gba.lib.retro_serialize(state, size)
+    names = ("scene_scripts", "scene_script_starts", "scene_sines",
+             "scene_letter_widths", "scene_letter_tiles", "scene_digits")
+    for name in names:
+        address = syms[name]
+        assert 0x03000000 <= address <= 0x03007FFC
+        pointer = struct.unpack_from("<I", state, GbaProbe.IWRAM_BASE + address - 0x03000000)[0]
+        assert 0x08000000 <= pointer < 0x08000000 + ROM.stat().st_size, f"Unbound {name}: {pointer:#x}"
+    print("[PASS] All six scene_core tables bound to ROM")
 
 
 def check_header(rom_path: Path) -> None:
@@ -53,6 +76,7 @@ def main() -> None:
     try:
         # 1. Fast boot to Mode 1 title screen (with all 420 datapack sections bound)
         gba.run(160)
+        check_scene_bindings(gba)
         title_rms = gba.audio_rms()
         p_title = OUT / "reg_01_title.png"
         gba.screenshot(str(p_title))

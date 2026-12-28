@@ -12,7 +12,7 @@ $libtoncLib = Join-Path $devkitPro "libtonc\lib"
 $cflags = @(
     "-mcpu=arm7tdmi", "-mtune=arm7tdmi", "-mthumb", "-mthumb-interwork",
     "-O2", "-Wall", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
-    "-I$root\include", "-I$root\..\ct\src", "-I$libtoncInc", "-DDATA_ONLY"
+    "-I$root\include", "-I$root\..\ct\src", "-I$root\build\sound", "-I$libtoncInc", "-DDATA_ONLY"
 )
 
 $objs = @(
@@ -33,11 +33,17 @@ $objs = @(
 
 Push-Location $root
 try {
-    foreach ($src in @("real_main", "gba_data_pack", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact")) {
+    foreach ($src in @("real_main", "gba_data_pack", "gba_data_index", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music")) {
         & $cc @cflags -c "src/$src.c" -o "build/$src.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
+    & $cc -mcpu=arm7tdmi -mthumb -c src/gba_datapack_rom.S -o build/gba_datapack_rom.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -DSceneMapPut=gba_native_SceneMapPut -c "../ct/src/scene/scene_video.c" -o "build/scene_video.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_scene.a build/scene_video.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc @cflags -include "include/gba_battle_lines.h" -c "../ct/src/btlgfx/btlgfx_screen_state.c" -o "build/btlgfx_screen_state.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
