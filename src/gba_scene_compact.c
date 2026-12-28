@@ -41,22 +41,62 @@ void SceneSendSprites(void)
 
 void SceneDrawPart(const ScenePart *part, int x, int y)
 {
-    (void)part; (void)x; (void)y;
+    SceneSpriteAdd((Sprite){
+        .x = (s16)(x + part->x), .y = (s16)(y + part->y),
+        .tile = part->tile, .palette = part->palette,
+        .priority = part->priority, .hflip = part->hflip,
+        .vflip = part->vflip, .large = part->large
+    });
 }
 
 void SceneDrawParts(ScenePartList list, int x, int y)
 {
-    (void)list; (void)x; (void)y;
+    for (u32 i = 0; i < list.count; i++) {
+        SceneDrawPart(&list.parts[i], x, y);
+    }
 }
 
 void SceneDrawNumber(u16 number, int x, int y)
 {
-    (void)number; (void)x; (void)y;
+    enum { ZERO_TILE = 0x20 };
+    for (unsigned i = 0; i < SCENE_DIGITS && (i == 0u || number != 0u); i++) {
+        ScenePart part = scene_digits[i];
+        part.tile = (u16)(part.tile + ZERO_TILE + number % 10u);
+        SceneDrawPart(&part, x, y);
+        number /= 10u;
+    }
 }
 
 const u8 *SceneTextDraw(const u8 *text, u8 *column, u8 *line, u16 first_tile, u8 palette)
 {
-    (void)column; (void)line; (void)first_tile; (void)palette;
+    enum { LINE_HEIGHT = 16, SPACE_WIDTH = 8, NARROW = 9, NEXT_ROW = 0x10 };
+    int x = *column, y = *line;
+    u8 code;
+    while ((code = *text++) != TEXT_ENDS) {
+        Sprite letter = { .palette = palette, .priority = 3 };
+        unsigned number = code - LETTER_FIRST;
+        if (code == TEXT_PLACE) {
+            x = *column = *text++;
+            y = *line = *text++;
+        } else if (code == TEXT_NEXT_LINE) {
+            x = *column;
+            y += LINE_HEIGHT;
+        } else if (code == TEXT_SPACE) {
+            x += SPACE_WIDTH;
+        } else if (number < LETTERS_OF_SPRITES) {
+            letter.x = (s16)x;
+            letter.y = (s16)y;
+            letter.tile = (u16)(first_tile + scene_letter_tiles[number]);
+            letter.large = scene_letter_widths[number] >= NARROW;
+            SceneSpriteAdd(letter);
+            if (!letter.large) {
+                letter.y += 8;
+                letter.tile += NEXT_ROW;
+                SceneSpriteAdd(letter);
+            }
+            x += scene_letter_widths[number] + 1;
+        }
+    }
     return text;
 }
 
