@@ -4,8 +4,11 @@
  * Uses the exact FIRST = 0x100 sheet layout from native/ct tile_graphics_load.c.
  */
 #include "gba_field_rom.h"
+#include "field/field_map.h"
 #include <string.h>
 #include <tonc.h>
+
+static u16 s_stream_place = 0xFFFFu;
 
 static inline u16 cell_to_gba_se(const Cell *c)
 {
@@ -48,6 +51,7 @@ static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTi
 
 bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
 {
+    s_stream_place = 0xFFFFu;
     if (place_id >= PLACES || place_records == NULL || place_layouts == NULL) {
         return false;
     }
@@ -68,8 +72,8 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
     }
     out->mt_w = (u8)(lw < 32u ? lw : 32u);
     out->mt_h = (u8)(lh < 32u ? lh : 32u);
-    out->width_px  = (u16)(out->mt_w * 16u);
-    out->height_px = (u16)(out->mt_h * 16u);
+    out->width_px  = (u16)(lw * 16u);
+    out->height_px = (u16)(lh * 16u);
 
     /* Convert 6 ground sheets (128 tiles each) directly to GBA 4bpp VRAM (16-bit writes) at FIRST = 0x100. */
     dma3_fill(&tile_mem[0][0], 0u, 32768u);
@@ -139,4 +143,42 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
     out->chest_count = (u8)ch_n;
 
     return true;
+}
+
+void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y)
+{
+    if (place_id >= PLACES) { return; }
+    /* The initial 512x512 sheet already covers this view. Start streaming
+     * only when its edge is crossed, then keep refreshing on the return. */
+    if (camera_x <= 512 - GBA_SCREEN_WIDTH && camera_y <= 512 - GBA_SCREEN_HEIGHT &&
+        s_stream_place != place_id) { return; }
+    s_stream_place = place_id;
+    const PlaceRecord *record = &place_records[place_id];
+    if (record->tile_set == PLACE_HAS_NONE) { return; }
+    Bytes bytes = block(&place_tile_sets, record->tile_set);
+    const MapTile *tiles = (const MapTile *)(const void *)bytes.at;
+    for (u32 layer = 0; layer < 2u; layer++) {
+        const MapLayer *native = &field_map.layers[layer];
+        if (!native->columns || !native->rows) { continue; }
+        s32 sx = camera_x + MapLayerX(native) - MapLayerX(&field_map.layers[0]);
+        s32 sy = camera_y + MapLayerY(native) - MapLayerY(&field_map.layers[0]);
+        gba_video_set_scroll(layer, (s16)sx, (s16)sy);
+        for (u32 dy = 0; dy < 22u; dy++) {
+            s32 ty = (sy >> 3) + (s32)dy;
+            u32 my = (u32)(ty >> 1) & native->row_mask;
+            if (my >= native->rows) { my %= native->rows; }
+            u32 vy = (u32)ty & 63u;
+            for (u32 dx = 0; dx < 32u; dx++) {
+                s32 tx = (sx >> 3) + (s32)dx;
+                u32 mx = (u32)(tx >> 1) & native->column_mask;
+                if (mx >= native->columns) { mx %= native->columns; }
+                u32 tile = field_map.tiles[layer][my][mx] & 0x1FFu;
+                if ((tile + 1u) * sizeof(MapTile) > bytes.size) { continue; }
+                const Cell *cell = &tiles[tile].cells[((u32)ty & 1u) * 2u + ((u32)tx & 1u)];
+                u32 vx = (u32)tx & 63u;
+                u32 screenblock = (layer == 0u ? 28u : 24u) + (vy >> 5) * 2u + (vx >> 5);
+                se_mem[screenblock][(vy & 31u) * 32u + (vx & 31u)] = cell_to_gba_se(cell);
+            }
+        }
+    }
 }

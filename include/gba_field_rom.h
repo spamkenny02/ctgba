@@ -26,5 +26,7 @@ typedef struct GbaLoadedPlace {
 
 /* Loads any of the 512 Chrono Trigger places directly into GBA VRAM (BG0/BG1). */
 bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out);
+/* Stream the visible native Field state through the hardware 64x64 tile ring. */
+void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y);
 
 #endif /* CT_GBA_FIELD_ROM_H */

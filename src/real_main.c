@@ -92,6 +92,9 @@ static void sync_real_field_sprites(u16 frame)
     if (cam_y > max_y) { cam_y = max_y; }
     gba_video_set_scroll(0, cam_x, cam_y);
     gba_video_set_scroll(1, cam_x, cam_y);
+    if (s_place_cache.width_px > 512u || s_place_cache.height_px > 512u) {
+        gba_field_stream_layers(s_last_place, cam_x, cam_y);
+    }
 
     /* Collect visible objects and sort descending by Y so lower sprites draw in front. */
     u8 vis[FIELD_OBJECTS];

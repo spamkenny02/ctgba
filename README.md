@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Progression naturelle jusqu'à Leene Square vérifiée — nouvelle partie, dialogues, nommage, sortie maison, World et entrée Place 5 avec touches uniquement (`tools/test_leene_progress.py`). Le streaming Field corrige le joueur hors caméra sur les grandes cartes au-delà de 512×512, en utilisant les métatuiles natives. ROM actuelle 16 797 100 octets, EWRAM libre 1 820 octets, pile libre 5 136 octets, régression `[ALL PASS]`. Rencontre avec Marle et progression jusqu'au portail restent à poursuivre.
+
 Sortie Future testée — bouton après la présentation, fondu et redémarrage vers le titre Mode 1, avec `tools/test_scene_future.py` sur une fixture explicite. Le diagnostic Warp confirme également la fin de SceneRun et la reprise de GameMain, mais son shear graphique reste à implémenter. Aucun événement naturel de chapitre n'est prouvé par ces transitions forcées.
 
 Scène Future désormais observée en live — scripts communs ajoutés au pack (426 sections), carte publiée directement, BG0 8bpp, palette 256 couleurs et cadrage 240×160. La planète et le texte du scénario sont visibles à luminosité 15 dans un diagnostic à transition forcée. La régression vérifie les six pointeurs scene_core. ROM actuelle 16 796 428 octets, EWRAM libre 1 820 octets, pile libre 5 136 octets, `[ALL PASS]`. Warp, les effets avancés et l'entrée naturelle dans Future restent à valider.

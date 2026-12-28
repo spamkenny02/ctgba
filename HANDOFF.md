@@ -80,6 +80,16 @@ python tools/test_realgame.py
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Progression naturelle jusqu'à Leene Square après c9d599d
+
+`tools/test_leene_progress.py` rejoue maintenant, sans écriture mémoire ni état forcé, Title → dialogues Mom → nommage Lucca (une lettre saisie par le test) → contrôle Field → sortie sud de la maison → World → marche autour des bâtiments de Truce → entrée Place 5. Les coordonnées de la sortie World sont (26,14) en grandes tuiles, mais il faut atteindre le point marqué (424,224), pas simplement (424,232), pour que exit_found vaille 9. Un trajet direct nord rencontre d'autres bâtiments. L'ancien tools/test_world_exit.py non suivi reste intact.
+
+Ce parcours a révélé un défaut des grandes cartes Field — le chargeur limitait width_px/height_px à 512, alors que Crono arrive à Leene Square vers (392,735). Le joueur était hors caméra. Les dimensions réelles sont désormais conservées et gba_field_stream_layers publie la fenêtre 32×22 tuiles dans l'anneau GBA 64×64 à partir de field_map.tiles et du tileset ROM. Cela suit les métatuiles modifiées par les scripts sans nouvelle copie de carte en RAM. La différence de scroll des couches natives est conservée. Le streaming démarre seulement au franchissement de la feuille initiale de 512×512, puis reste actif pour revenir dans cette zone. gba_field_rom.c est recompilé par build_realgame.ps1.
+
+Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM libre 1 820 octets et pile libre 5 136 octets, test_realgame `[ALL PASS]`. Image maison restaurée au hash 50dc7a1047 après optimisation du chemin des petites cartes. Test naturel exécuté avec succès deux fois sur le correctif final. Il vérifie Place 5, framework Field et position du leader dans le viewport à partir des scrolls matériels. Capture inspectée `leene_progress_natural.png` — Crono visible sur le chemin sud de Leene Square. Les performances des grandes cartes et les autres agencements restent à mesurer ; aucune validation globale des 512 lieux n'est déduite de ce cas.
+
+Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
+
 ### Scène Future, scripts communs et état courant après ff96df1
 
 Sortie Future vérifiée ensuite — le premier appui A à f2400 précède la fin de SCRIPT_LOOP_FRAMES (commande 357), puis le script atteint sa boucle d'attente 359. Le second appui entraîne le fondu, system_restart et le titre GBA Mode 1. `tools/test_scene_future.py` vérifie scene_number 7/light 15 au départ, puis Mode 1/light 0 et demande restart consommée, avec capture `future_live_title_return.png`. Test exécuté avec le couple ROM/ELF diag_future_centered et son état f2400, en rendant une frame après restauration pour rafraîchir le framebuffer Python.
