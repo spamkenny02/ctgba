@@ -159,8 +159,15 @@ void SceneStarsDraw(void)
     }
 }
 
-/* ---- flight_lamps (compact placeholder until Mode 2 night flight renderer) ---- */
-void FlightLampsShow(void) {}
+/* ---- flight_lamps ----
+ * The depth projected lamp field is too large for the current GBA scene
+ * overlay. Keep the native call ABI intact and preserve the already prepared
+ * scene figures while the compact renderer is active. */
+void FlightLampsShow(const SceneEye *eye, const SceneGround *ground)
+{
+    (void)eye;
+    (void)ground;
+}
 
 /* ---- warp (compact placeholder until Mode 2 affine time-tunnel renderer) ---- */
 void SceneWarpSetUp(void) {}
