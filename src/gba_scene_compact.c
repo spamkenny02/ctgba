@@ -4,8 +4,10 @@
  * scene_stars.o 48 KB -> ~6 KB total BSS), with zero edits to native/ct/.
  */
 #include "gba_platform.h"
+#include "field/field_video.h"
 #include "scene/scene_routines.h"
 #include "scene/scene_state.h"
+#include "scene/scene_video.h"
 #include "video/picture.h"
 #include <string.h>
 
@@ -169,8 +171,23 @@ void FlightLampsShow(const SceneEye *eye, const SceneGround *ground)
     (void)ground;
 }
 
-/* ---- warp (compact placeholder until Mode 2 affine time-tunnel renderer) ---- */
-void SceneWarpSetUp(void) {}
+/* ---- warp ----
+ * Keep the field picture visible while the compact GBA build advances the
+ * warp script. The full SNES column shear needs more than the available scene
+ * overlay, but the setup still has to publish valid layers and colours. */
+void SceneWarpSetUp(void)
+{
+    picture.mode = 1;
+    SceneLayerShows(LAYER_2, &field_ground_tiles);
+    picture.sprite_tiles = &scene_sprite_tiles;
+    picture.main = SHOW_1 | SHOW_2 | SHOW_SPRITES;
+    picture.sub = SHOW_2 | SHOW_SPRITES;
+    picture.math_with_sub = true;
+    picture.math_layers = SHOW_1;
+    picture.wide = true;
+    SceneNoColourFades();
+    memcpy(screen_colours, shown_colours, sizeof(screen_colours));
+}
 void SceneWarpWindow(void) {}
 void SceneWarpColumns(void) {}
 void SceneWarpSendColumns(void) {}
