@@ -233,7 +233,7 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
 - `python tools/test_scene_future.py build/diag_future_centered.gba build/diag_future_centered.elf --state build/diag_future_centered_f2400.state` : **`[PASS]`** (Future → bouton → fondu → redémarrage → titre Mode 1).
 - **`Battle` `Cyclone` complet** (`diag_btl_full.gba` temporaire avec le nouveau `gba_picture.o`, supprimée ensuite) : **`MP 8 → 6`**, **`Blue Imp` `HP 13 → 0`** (ennemi vaincu et disparu sur `btl_full_tech.png`, panneau noir `BG2` proprement au-dessus de Crono). Diagnostic forcé.
 - **`Battle` `Tonic`** : menu `Tonic : 2 Item` confirmé ; sur ce timing, Crono `70 → 66 HP`, `8 MP`, `bag_counts[0]=2` (décrémentation non encore observée).
-- **`MENU_SAVE` slot 1 occupé** (`sram_05_load_occupied.png`, capturé pendant `test_sram_roundtrip.py` `[PASS]`) : `"1"`, `"2"`, `"3"`, **`"The Millennial Fair"`** et les deux `"No data"` sont lisibles en couleur dorée. Un masque/rectangle noir partiel apparaît temporairement à droite (`col 22..25`) et en bas à gauche pendant la transition de l'écran de sauvegarde.
+- **`MENU_SAVE` slot 1 occupé** (`sram_05_load_occupied.png`, capturé pendant `test_sram_roundtrip.py` `[PASS]`) : `"1"`, `"2"`, `"3"`, **`"The Millennial Fair"`** et les deux `"No data"` sont lisibles en couleur dorée. Sonde VRAM (`task-5737`) : les rectangles noirs partiels à droite (`col 22..25`, `rows 3..4, 7..8, 11`) et en bas à gauche (`row 17`) viennent de `BG1` (`menu_tiles`, tuiles `992..1007` / `0x3E0..0x3EF`, palette `0`).
 
 ### Audit visuel multi-époques (`17` lieux Field, 29 décembre 2026)
 
