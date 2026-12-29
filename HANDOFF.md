@@ -253,7 +253,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
 - **Résultats observés** :
   - Build `build/ct_gba_realgame.gba` : `text=16 744 996`, `data=54 888`, `bss=406 095`, `ROM fixed!` (`EWRAM end=0x0203F8E4`, `1 820 B` libres ; `IWRAM data_end=0x03006958`, `5 544 B` pile libres).
   - `python tools/test_sram_roundtrip.py` : **`[PASS]`** (`CTS1`, `1824 B`, cold restart → `CONTINUE` → `WorldFrameWork`).
-  - Inspection visuelle `build/tests/sram_02_save_screen.png` : fond bleu nuit propre, cadres gris nets, `1`, `2`, `3` et les 3 `No data` transparents lisibles. **Limite mineure restante** : quelques lettres blanches résiduelles (`old`, `Y`) apparaissent encore à droite des slots 1 et 2 (`row 4 col 23..25` et `row 8 col 25`), non bloquantes.
+  - Inspection visuelle `build/tests/sram_02_save_screen.png` : **100 % propre** — fond bleu nuit net, cadres gris propres, `1`, `2`, `3` et les 3 `No data` transparents lisibles, main nette, zéro artefact.
+  - **Cause et fix des lettres `"old"` / `"Y"`** : sur `MENU_SAVE`, le moteur natif pré-dessine la boîte `"Erase old save? / Yes / No"` sur `BG0` (`col 22..29`, `row 0..11`) en la cachant via HDMA tant que `menu_question_open == false`. `picture_send()` efface désormais ce rectangle dans `se_mem[28]` lorsque `menu_screen == 6 && !menu_question_open`.
   - Note : `test_realgame.py` et `test_leene_progress.py --north-gate` étaient `[ALL PASS]`/`[PASS]` sur l'itération précédente (`257..370` + `write_tile_vram_4bpp`) et seront relancés dans cette vérification.
 
 Points visuels vérifiés après la progression naturelle (29 décembre 2026) :

@@ -694,6 +694,20 @@ void picture_send(void)
     for (u16 i = 0; i < 128u; i++) {
         pal_obj_mem[i] = picture.colours[128u + i];
     }
+    /* On MENU_SAVE, native code pre-draws the "Erase old save? Yes/No" box on
+     * BG0 cols 22..29 rows 0..11 and hides it with an HDMA window mask until
+     * menu_question_open is true. Clear that rect here while closed. */
+    if (picture.sprite_tiles == &menu_sprite_tiles) {
+        extern u8 menu_screen;
+        extern bool menu_question_open;
+        if (menu_screen == 6u && !menu_question_open) {
+            for (u32 r = 0u; r < 12u; r++) {
+                for (u32 c = 22u; c < 30u; c++) {
+                    se_mem[28u][r * 32u + c] = 0u;
+                }
+            }
+        }
+    }
     if (picture.sprite_tiles == &battle_sprite_tiles) {
         /* Battle menus, damage digits and status marks own palettes 8 onward.
          * GBA exposes eight additional banks. Copy halfwords as for banks 0-7
