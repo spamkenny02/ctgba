@@ -238,6 +238,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
   - ROM : **`16,792,476 B`** (`0xB2=0x96`, `0xBD=0xF0`), `EWRAM end = 0x0203D524` (`10,972 B` libres), `stack = 5,544 B` libres.
   - `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`**.
 
+- **Polish menu titre** ([src/gba_ui.c](file:///D:/CT/native/gba/src/gba_ui.c), ajouté à [build_realgame.ps1](file:///D:/CT/native/gba/build_realgame.ps1)) : libellés épurés `> NOUVELLE PARTIE` / `> CONTINUER`, boîte abaissée à `row 14` et centrée (`col 5..24`) pour laisser respirer le pendule doré et le logo `TRIGGER`. ROM **`16,792,348 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres), `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`** (`reg_01_title.png`, `sram_03_title_continue.png`).
+
 ### Optimisation mémoire EWRAM (`+9 152 B` libres, 29 décembre 2026)
 
 - [src/gba_state.c](file:///D:/CT/native/gba/src/gba_state.c) : `GBA_ARENA_BYTES` ramené de `32 Ko` à `24 Ko` (`btlgfx_screen_state` consomme `15 232 B` au pic, laissant **`9 344 B`** de marge interne). `gba_state` ajouté dans [build_realgame.ps1](file:///D:/CT/native/gba/build_realgame.ps1) pour une build reproductible.

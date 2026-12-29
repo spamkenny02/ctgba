@@ -273,13 +273,13 @@ void gba_ui_dialog(const char *l1, const char *l2, const char *l3)
 void gba_ui_title_menu(bool has_save, u8 cursor)
 {
     gba_ui_clear();
-    gba_ui_box(6, 13, 18, has_save ? 5 : 4);
-    gba_ui_put_str(8, 14, cursor == 0 ? "> NOUVELLE" : "  NOUVELLE");
     if (has_save) {
-        gba_ui_put_str(8, 15, cursor == 1 ? "> CONTINUER" : "  CONTINUER");
-        gba_ui_put_str(8, 16, "START/A: OK");
+        gba_ui_box(5, 14, 20, 4);
+        gba_ui_put_str(7, 15, cursor == 0 ? "> NOUVELLE PARTIE" : "  NOUVELLE PARTIE");
+        gba_ui_put_str(7, 16, cursor == 1 ? "> CONTINUER"       : "  CONTINUER");
     } else {
-        gba_ui_put_str(8, 15, "START/A: JOUER");
+        gba_ui_box(5, 14, 20, 3);
+        gba_ui_put_str(7, 15, "> NOUVELLE PARTIE");
     }
 }
 

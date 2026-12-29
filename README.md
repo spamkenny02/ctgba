@@ -1,9 +1,9 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
 État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 792 476 B`** (`16,01 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 792 348 B`** (`16,01 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
 * **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**, **`+9 152 B`** gagnés via `gba_state.c` `24 Ko` + `s_line_scratch[226]`), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
-* **Écran titre Mode 1** : pendule doré affine `BG2` restauré (`vram_copy16`, `scale_q8=435`, oscillation 60 FPS), logo `CHRONO TRIGGER` centré (`+24 px`), musique `0x30` (`RMS=337.1`), `reg_01_title.png` / `sram_03_title_continue.png` vérifiés.
+* **Écran titre Mode 1** : pendule doré affine `BG2` restauré (`vram_copy16`, `scale_q8=435`, oscillation 60 FPS), logo `CHRONO TRIGGER` centré (`+24 px`), menu épuré (`> NOUVELLE PARTIE` / `> CONTINUER` à `row 14`), musique `0x30` (`RMS=337.1`).
 * **Tests verts** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`), `tools/test_leene_progress.py --north-gate` **`[PASS]`**, `tools/test_battle_transition.py` **`[PASS]`** (fixture relinkée).
 * **Correctifs récents (`189b7b8` → `b1cdb0f`)** :
   * `189b7b8` : `gba_world_reload_vram()` restaure les tiles/sprites World au retour de `MENU_MAIN → B → World`.

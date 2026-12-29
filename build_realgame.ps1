@@ -33,7 +33,7 @@ $objs = @(
 
 Push-Location $root
 try {
-    foreach ($src in @("real_main", "gba_state", "gba_data_pack", "gba_data_index", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
+    foreach ($src in @("real_main", "gba_state", "gba_ui", "gba_data_pack", "gba_data_index", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
         & $cc @cflags -c "src/$src.c" -o "build/$src.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
