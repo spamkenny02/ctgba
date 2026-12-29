@@ -121,6 +121,14 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Remappage `MENU_SAVE` (`FRONT_CHAPTERS` / `FRONT_SLOT_NUMBERS`) (29 décembre 2026)
+
+- Ajout de `menu_front_remap_tile()` dans `src/gba_picture.c` pour remapper les colonnes visibles de `FRONT_CHAPTERS` (`0x1C0..0x27F`) et `FRONT_SLOT_NUMBERS` (`0x280..0x33F`) dans la zone libre `CBB 2` (`256..375`, **`0 B` RAM**, sans toucher `SBB 22` à l'indice `384`).
+- Les textes natifs (`"No data"`) apparaissent désormais dans `MENU_SAVE` (`sram_02_save_screen.png`). L'alignement vertical/couleur exact des lignes de texte `No data` reste à affiner.
+- Mise à jour mineure `hold=6 → hold=12` dans `tools/test_sram_roundtrip.py` et `tools/test_leene_progress.py` pour franchir de façon fiable l'appui `A` du menu de nommage.
+- Build principal : `16 799 436 B` (`text=16 744 540`, **`+280 B`**, **`0 B` RAM**), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+- Suites au vert : `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`**, `test_leene_progress.py --north-gate` **`[PASS]`**.
+
 ### Priorité des sprites `FieldObject` — portail de `Place 8` corrigé (29 décembre 2026)
 
 - **Cause racine vérifiée** : dans `Place 8`, les objets du portail temporel (`obj[27]` et `obj[28]`, `fig=0x83`) sont placés à `(136, 47)` avec `upper_priority=0, lower_priority=0`, alors que Crono/Taban/Lucca ont `2/3`. `render_field_sprites()` dans `src/real_main.c` forçait `ATTR2_PRIO(1)` pour tous les sprites, faisant ressortir le portail bleu par-dessus les arbres avant sa cinématique.

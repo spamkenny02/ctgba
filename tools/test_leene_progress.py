@@ -26,7 +26,7 @@ def main(north_gate=False):
         for _ in range(40):
             if framework(p, p.snapshot()) == "MenuFrameWork":
                 break
-            p.gba.tap(ht.BTN_A, hold=6, wait=45)
+            p.gba.tap(ht.BTN_A, hold=12, wait=45)
         else:
             raise AssertionError("Naming menu not reached")
         # The framework is installed before the naming screen's opening fade

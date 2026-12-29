@@ -46,7 +46,7 @@ def reach_free_house(p):
     for _ in range(40):
         if fw(p, p.snapshot()) == "MenuFrameWork":
             break
-        p.gba.tap(ht.BTN_A, hold=6, wait=45)
+        p.gba.tap(ht.BTN_A, hold=12, wait=45)
     else:
         raise AssertionError("Naming menu not reached")
     p.gba.run(240)

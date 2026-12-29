@@ -63,6 +63,36 @@ extern TileMap scene_maps[LAYERS];
 #define MENU_FACE_TILES   36u
 #define MENU_FACES_COUNT  8u
 
+static bool menu_front_remap_tile(u32 tile, u32 *out_vram)
+{
+    /* FRONT_CHAPTERS (0x1C0..0x27F, 3 slots x 2 rows x 32 cols) and
+     * FRONT_SLOT_NUMBERS (0x280..0x33F) live past SBB 22 (tile 384).
+     * Remap their visible columns into CBB 2 slots 256..375 (0 B RAM). */
+    if (tile >= 0x1C0u && tile < 0x280u) {
+        u32 off = tile - 0x1C0u;
+        u32 slot = off >> 6;
+        u32 row = (off >> 5) & 1u;
+        u32 col = off & 31u;
+        if (col < 18u) {
+            *out_vram = 256u + slot * 36u + row * 18u + col;
+            return true;
+        }
+        return false;
+    }
+    if (tile >= 0x280u && tile < 0x340u) {
+        u32 off = tile - 0x280u;
+        u32 slot = off >> 6;
+        u32 row = (off >> 5) & 1u;
+        u32 col = off & 31u;
+        if (col < 2u) {
+            *out_vram = 364u + slot * 4u + row * 2u + col;
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
 static inline u32 menu_face_vram_tile(u32 tile)
 {
     /* Remap SNES TILES_FACES (1024..1311, 8 faces x 36 tiles) into verified
@@ -133,11 +163,18 @@ static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 fi
 {
     if (sbb_base == 22u) {
         /* BG2 is 32x32 (1 screenblock) so never overflow into BG1 at SBB 24.
-         * Also mask tile indices >= 384 (0x180): SBB 22..31 tilemaps live there,
-         * so reading them as 4bpp tiles draws vertical garbage bars (e.g. MENU_SAVE). */
+         * Also remap MENU_SAVE chapter/slot tiles into CBB 2 256..375 and mask
+         * anything else >= 384 so SBB 22..31 tilemaps are never drawn as garbage. */
         if (x >= 32u || y >= 32u) { return; }
         u32 raw_tid = (u32)cell->tile + first_tile;
         if (picture.sprite_tiles == &menu_sprite_tiles && raw_tid >= 384u) {
+            u32 mapped = 0u;
+            if (menu_front_remap_tile(raw_tid, &mapped)) {
+                Cell c = *cell;
+                c.tile = (u16)(mapped - first_tile);
+                se_mem[22u][y * 32u + x] = gba_cell_se(&c, first_tile);
+                return;
+            }
             se_mem[22u][y * 32u + x] = 0u;
             return;
         }
@@ -243,8 +280,16 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
         set == &effect_layer_tiles || set == &scene_over_tiles) {
         /* 2bpp layer-3 tiles live in CBB 2 (BG2). SBB 22 (BG2 map) starts at
          * tile index 384 (0x180), so never write at or past 384 into it. */
-        for (u32 i = 0; i < count && (first + i) < 384u; i++) {
-            write_tile_vram_4bpp(2u, first + i, &tiles[i]);
+        for (u32 i = 0; i < count; i++) {
+            u32 t = first + i;
+            if (t < 384u) {
+                write_tile_vram_4bpp(2u, t, &tiles[i]);
+            } else if (set == &menu_front_tiles) {
+                u32 mapped = 0u;
+                if (menu_front_remap_tile(t, &mapped)) {
+                    write_tile_vram_4bpp(2u, mapped, &tiles[i]);
+                }
+            }
         }
         set->version++;
         return;
