@@ -119,9 +119,10 @@ static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor
     const s16 emblem_rest_x = 72;
     const s16 emblem_rest_y = 32;
 
-    s32 amp = (tick < 220u) ? (s32)(4800 - (tick * 4400) / 220) : 320;
+    /* Match SNES SceneTitleSwing: damp swing width gradually toward rest. */
+    s32 amp = (tick < 360u) ? (s32)(4800 - (tick * 4800) / 360) : 0;
     s16 angle = (s16)((lu_cos((u16)(tick * 520u)) * amp) >> 12);
-    s16 piv_x = (tick < 72u) ? (s16)(136 - ((tick * 56) / 72)) : 80;
+    s16 piv_x = (tick < 68u) ? (s16)(136 - ((tick * 56) / 68)) : 80;
     /* Chain is at col 12+3=15 (x=120..127), bob spans rows 18..26 (y=144..215).
      * Scale 1.7x (435/256) fits the full swinging chain + golden bob above the menu. */
     set_pendulum_affine(angle, piv_x, 0, 124, 0, 435);
@@ -138,11 +139,30 @@ static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor
         gba_video_set_scroll(0, word_scroll_x, 0);
     }
 
+    /* Match SNES SceneTitleWheelIn: circular arc over 68 frames. */
     s16 ex = emblem_rest_x, ey = emblem_rest_y;
-    if (tick < 48u) {
-        s32 rem = 48 - (s32)tick;
-        ex = (s16)(emblem_rest_x + (rem * 3) / 2);
-        ey = (s16)(emblem_rest_y - (rem * rem) / 96);
+    if (tick < 68u) {
+        u16 arc_bam = (u16)((68u - tick) * 180u);
+        s32 off_x = (lu_sin(arc_bam) * 64) >> 12;
+        s32 off_y = ((4096 - lu_cos(arc_bam)) * 42) >> 12;
+        ex = (s16)(emblem_rest_x + off_x);
+        ey = (s16)(emblem_rest_y - off_y);
+    }
+
+    /* Match SNES SceneTitleColoursTwo: brief yellow/white flash when TITLE_LINE lands. */
+    if (tick >= 48u && tick < 64u) {
+        u16 boost = (u16)((64u - tick) * 1u);
+        for (u32 c = 1u; c < TITLE_LOGO_PAL_COUNT && c < 128u; c++) {
+            u16 base = title_logo_pal_bgr15[c];
+            u16 r = (u16)((base & 31u) + boost);
+            u16 g = (u16)(((base >> 5) & 31u) + boost);
+            u16 b = (u16)((base >> 10) & 31u);
+            if (r > 31u) { r = 31u; }
+            if (g > 31u) { g = 31u; }
+            pal_obj_mem[c] = (u16)(r | (g << 5) | (b << 10));
+        }
+    } else if (tick == 64u) {
+        dma3_cpy(&pal_obj_mem[0], title_logo_pal_bgr15, TITLE_LOGO_PAL_COUNT * sizeof(u16));
     }
 
     u32 oam_idx = 0;
@@ -233,7 +253,19 @@ restart_title:
                 break;
             }
         }
+        if (tick < 16u) {
+            gba_video_set_brightness((s16)tick);
+        } else if (tick == 16u) {
+            gba_video_set_brightness(15);
+        }
         update_title_anim(tick++, show_menu, has_save, cursor);
+        gba_music_mix_frame();
+        gba_video_vblank_flush();
+    }
+    /* Match SNES SceneTitleLeaveByButton: smooth fade out before entering game. */
+    for (s16 f = 15; f >= 0; f--) {
+        VBlankIntrWait();
+        gba_video_set_brightness(f);
         gba_music_mix_frame();
         gba_video_vblank_flush();
     }

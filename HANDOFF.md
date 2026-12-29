@@ -227,6 +227,15 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Alignement intro GBA sur `title_screen.c` SNES (`src/gba_title_screen.c`, 29 décembre 2026)
+
+- Comparaison directe avec `native/ct/src/scene/title_screen.c` et ajout à `0 B` d'EWRAM :
+  - **Amortissement complet du pendule** (`amp: 4800 → 0` sur `360` frames, fidèle à `SceneTitleSwing`).
+  - **Arc de cercle trigonométrique** pour l'arrivée du `C` (`68` frames, fidèle à `SceneTitleWheelIn`).
+  - **Flash jaune/doré** de la palette logo à l'apparition de `TITLE_LINE` (`tick=48..63`, fidèle à `SceneTitleColoursTwo`).
+  - **Fondu d'entrée (`0 → 15`) et fondu de sortie (`15 → 0`)** sur `A`/`START` (`SceneTitleLeaveByButton`).
+- **Validation** (`task-6214`) : `build/ct_gba_realgame.gba` **`16,793,572 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres) ; `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`** ; captures `intro_iso_f40_arc.png`, `intro_iso_f52_flash.png`, `intro_iso_f90_swing.png` et `reg_01_title.png` vérifiées.
+
 ### Attract mode / démo automatique (`src/gba_title_screen.c`, `src/real_main.c`, 29 décembre 2026)
 
 - Après `720` frames (`~12 s`) sans appui sur l'écran d'accueil, `gba_run_title_demo()` (`0 B` d'EWRAM supplémentaire, réutilise `s_place_cache`) enchaîne `4` cartes iconiques (`5` Leene Square, `112` Truce Canyon, `340` Ocean Palace, `10` labo de Lucca) en panoramique musical avec fondu d'entrée/sortie et bandeau `DEMO`.
