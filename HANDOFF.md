@@ -231,7 +231,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
 
 - Après `720` frames (`~12 s`) sans appui sur l'écran d'accueil, `gba_run_title_demo()` (`0 B` d'EWRAM supplémentaire, réutilise `s_place_cache`) enchaîne `4` cartes iconiques (`5` Leene Square, `112` Truce Canyon, `340` Ocean Palace, `10` labo de Lucca) en panoramique musical avec fondu d'entrée/sortie et bandeau `DEMO`.
 - Retour instantané à l'écran titre sur `A`/`START`/`B` ou en fin de boucle.
-- **Validation** (`task-6151`) : `build/ct_gba_realgame.gba` **`16,793,372 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres), `test_realgame.py` **`[ALL PASS]`** ; `demo_02_canyon.png` (`non-black=12724`) et `demo_03_back_to_title.png` (`non-black=3150`, identique à `reg_01_title.png`) vérifiés visuellement.
+- **Polish bandeau `DEMO`** (`src/real_main.c`, `task-6172`) : vraie fenêtre bleue encadrée de blanc `gba_ui_box(11, 16, 8, 3)` et panoramique borné à `160 px` ; captures `demo_v2_2_canyon.png`, `demo_v2_3_ocean.png` (`non-black=12800`), `demo_v2_4_lab.png` (`non-black=12800`) et `demo_v2_5_title.png` (`non-black=3150`) toutes vérifiées visuellement.
+- **Validation** (`task-6151`, `task-6172`) : `build/ct_gba_realgame.gba` **`16,793,372 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres), `test_realgame.py` **`[ALL PASS]`**.
 
 ### Panneau `Battle` `BG2` style Chrono Trigger (`src/gba_picture.c`, 29 décembre 2026)
 

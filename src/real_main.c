@@ -279,14 +279,15 @@ void gba_run_title_demo(void)
             gba_music_play(s_place_cache.music_id);
         }
         gba_ui_clear();
-        gba_ui_put_str(12, 18, "DEMO");
+        gba_ui_box(11, 16, 8, 3);
+        gba_ui_put_str(13, 17, "DEMO");
 
         s16 max_x = (s_place_cache.width_px > GBA_SCREEN_WIDTH)
             ? (s16)(s_place_cache.width_px - GBA_SCREEN_WIDTH) : 0;
         s16 max_y = (s_place_cache.height_px > GBA_SCREEN_HEIGHT)
             ? (s16)(s_place_cache.height_px - GBA_SCREEN_HEIGHT) : 0;
-        if (max_x > 256) { max_x = 256; }
-        if (max_y > 256) { max_y = 256; }
+        if (max_x > 160) { max_x = 160; }
+        if (max_y > 160) { max_y = 160; }
 
         for (u16 f = 0; f < 240u; f++) {
             VBlankIntrWait();
