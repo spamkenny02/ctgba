@@ -140,6 +140,10 @@ Correctif implémenté dans `include/gba_field_rom.h`, `src/gba_field_rom.c` et 
 - `python tools/test_leene_progress.py --north-gate` → **`[PASS]`** (`leene_progress_north_gate.png` inspecté, conforme — drapeaux/arches/escalier impeccables).
 - Diagnostic `diag_place112.gba` (supprimé après vérification) : `s_bg1_front = 1`, `diag_place112_PERFECT.png` inspecté — échelle, falaises, arbres d'automne et rocher fleuri pixel-perfect.
 
+- **Audit des 512 cartes (`gba_field_bg1_front`)** : `BG0_FRONT = 444`, **`BG1_FRONT = 51`** (dont `112`, `125`, `127`, `128`, `142..144`, `177..183`), `skipped = 17` (sans tileset). Zéro débordement.
+- **Sortie `Place 112` → `World 600 AD` vérifiée** (fixture `diag_p112_exit.gba`, supprimée) : marche sud depuis `(19, 29)` → transition vers **`WorldFrameWork`** (`diag_p112_south.png`, `diag_world_600ad_exit.png` : Truce Canyon derrière Crono, Truce Village 600 AD en bas à gauche, rendu pixel-perfect).
+- **Cartes `600 AD` vérifiées visuellement** (fixtures temporaires supprimées) : `Place 114` (`bg1_front=0`, taverne `diag_p114.png`), `Place 119` (`bg1_front=0`, forêt `diag_p119.png`), `Place 125` (`bg1_front=1`, château/cathédrale `diag_p125.png`) — toutes pixel-perfect.
+
 ### Streaming grandes cartes Field et sortie Truce Canyon → Place 112 (29 décembre 2026)
 
 1. **Sortie naturelle de `Place 113` (`Truce Canyon Est`)** : depuis `build/truce_canyon_explore.state`, marche vers le nord (`y=145`) puis l'ouest jusqu'à `exit[0]` (`x=0`) → transition naturelle vers **`Place 112` (`0x70`, Truce Canyon Ouest)** à `(488, 215)` (`world_600AD_NATURAL.png`).
