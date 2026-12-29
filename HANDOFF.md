@@ -227,6 +227,17 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Correctif écran titre & pendule affine (`src/gba_title_screen.c`, 29 décembre 2026)
+
+- **Double bug corrigé** : `CBB 1` (`0x06004000`) restait vide (`0` octet non nul après `dma3_cpy` sur buffer pile) et le cadrage `tex_py = -28` poussait la boule du pendule (`y=144..215`) hors écran GBA (`160 px`).
+- Remplacé `dma3_fill`/`dma3_cpy` par des copies 16-bit directes `vram_zero16`/`vram_copy16`, ajouté `scale_q8 = 435` (`1.7×`) pour faire tenir toute la chaîne et la boule dorée au-dessus du menu, et centré l'ensemble de `+24 px` (`x_shift = 16`, `emblem_rest_x = 72`, `piv_x = 80`, `word_scroll_x = -24`).
+- **Résultats vérifiés** (`task-6052`, `task-6064`) :
+  - `CBB1_nz = 0 → 3090`, `SBB24_nz = 59 → 82` (82/82 cellules de `title_pendulum_map`).
+  - Oscillation confirmée sur `title_anim_f50.png`, `title_anim_f90.png`, `title_anim_f160.png`.
+  - `reg_01_title.png` et `sram_03_title_continue.png` : pendule doré net derrière `C`/`T`, `CHRONO TRIGGER` parfaitement centré sur `240 px`, musique `0x30` (`RMS=337.1`), `0 B` d'EWRAM ajouté.
+  - ROM : **`16,792,476 B`** (`0xB2=0x96`, `0xBD=0xF0`), `EWRAM end = 0x0203D524` (`10,972 B` libres), `stack = 5,544 B` libres.
+  - `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`**.
+
 ### Optimisation mémoire EWRAM (`+9 152 B` libres, 29 décembre 2026)
 
 - [src/gba_state.c](file:///D:/CT/native/gba/src/gba_state.c) : `GBA_ARENA_BYTES` ramené de `32 Ko` à `24 Ko` (`btlgfx_screen_state` consomme `15 232 B` au pic, laissant **`9 344 B`** de marge interne). `gba_state` ajouté dans [build_realgame.ps1](file:///D:/CT/native/gba/build_realgame.ps1) pour une build reproductible.

@@ -38,15 +38,32 @@ static void draw_title_parts(u32 *oam_idx, const TitleLogoPart *parts, u32 count
     }
 }
 
+static void vram_zero16(void *dst, u32 bytes)
+{
+    volatile u16 *p = (volatile u16 *)dst;
+    for (u32 i = 0; i < (bytes >> 1); i++) {
+        p[i] = 0u;
+    }
+}
+
+static void vram_copy16(void *dst, const void *src, u32 bytes)
+{
+    volatile u16 *d = (volatile u16 *)dst;
+    const u16 *s = (const u16 *)src;
+    for (u32 i = 0; i < (bytes >> 1); i++) {
+        d[i] = s[i];
+    }
+}
+
 static void build_affine_pendulum_bg2_zero_ram(void)
 {
     u16 seen_key[256];
-    u8  tile8[64];
-    u8  map8[32u * 32u];
+    u8  __attribute__((aligned(4))) tile8[64];
+    u8  __attribute__((aligned(4))) map8[32u * 32u];
     memset(map8, 0, sizeof(map8));
 
     /* Clear tile 0 (transparent). */
-    dma3_fill(&tile_mem[1][0], 0u, 64u);
+    vram_zero16(&tile_mem[1][0], 64u);
 
     u8 next_idx = 1;
     for (u32 r = 0; r < 27u; r++) {
@@ -73,18 +90,19 @@ static void build_affine_pendulum_bg2_zero_ram(void)
                         tile8[py * 8u + px] = (sx & 1u) ? (b >> 4) : (b & 0x0Fu);
                     }
                 }
-                dma3_cpy((u8 *)&tile_mem[1][0] + (u32)out_id * 64u, tile8, 64u);
+                vram_copy16((u8 *)&tile_mem[1][0] + (u32)out_id * 64u, tile8, 64u);
             }
             map8[r * 32u + (12u + c)] = out_id;
         }
     }
-    dma3_cpy(se_mem[24], map8, sizeof(map8));
+    vram_copy16(se_mem[24], map8, sizeof(map8));
 }
 
-static void set_pendulum_affine(s16 angle_bam, s16 pivot_scr_x, s16 pivot_scr_y, s16 tex_px, s16 tex_py)
+static void set_pendulum_affine(s16 angle_bam, s16 pivot_scr_x, s16 pivot_scr_y, s16 tex_px, s16 tex_py, s32 scale_q8)
 {
-    s32 cs = lu_cos((u16)angle_bam) >> 4;
-    s32 sn = lu_sin((u16)angle_bam) >> 4;
+    /* scale_q8 > 256 zooms out so the 216px chain+bob fits nicely inside 160px height. */
+    s32 cs = (lu_cos((u16)angle_bam) * scale_q8) >> 12;
+    s32 sn = (lu_sin((u16)angle_bam) * scale_q8) >> 12;
     REG_BG2PA = (s16)cs;
     REG_BG2PB = (s16)sn;
     REG_BG2PC = (s16)-sn;
@@ -96,24 +114,26 @@ static void set_pendulum_affine(s16 angle_bam, s16 pivot_scr_x, s16 pivot_scr_y,
 static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor)
 {
     static const s16 g_goals[5] = { 103, 119, 134, 154, 169 };
-    const s16 x_shift = -8;
+    const s16 x_shift = 16;
     const s16 rest_y = 66;
-    const s16 emblem_rest_x = 48;
+    const s16 emblem_rest_x = 72;
     const s16 emblem_rest_y = 32;
 
     s32 amp = (tick < 220u) ? (s32)(4800 - (tick * 4400) / 220) : 320;
     s16 angle = (s16)((lu_cos((u16)(tick * 520u)) * amp) >> 12);
-    s16 piv_x = (tick < 72u) ? (s16)(96 - ((tick * 56) / 72)) : 40;
-    set_pendulum_affine(angle, piv_x, -28, 128, -28);
+    s16 piv_x = (tick < 72u) ? (s16)(136 - ((tick * 56) / 72)) : 80;
+    /* Chain is at col 12+3=15 (x=120..127), bob spans rows 18..26 (y=144..215).
+     * Scale 1.7x (435/256) fits the full swinging chain + golden bob above the menu. */
+    set_pendulum_affine(angle, piv_x, 0, 124, 0, 435);
 
     if (tick < 48u) {
         REG_DISPCNT &= (u16)~DCNT_BG0;
     } else {
         REG_DISPCNT |= DCNT_BG0;
-        s16 word_scroll_x = 0;
+        s16 word_scroll_x = -24;
         if (tick < 88u) {
             s32 rem = 88 - (s32)tick;
-            word_scroll_x = (s16)(-(rem * rem) / 40);
+            word_scroll_x = (s16)(-24 - (rem * rem) / 40);
         }
         gba_video_set_scroll(0, word_scroll_x, 0);
     }
