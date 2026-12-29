@@ -121,6 +121,16 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Priorité des sprites `FieldObject` — portail de `Place 8` corrigé (29 décembre 2026)
+
+- **Cause racine vérifiée** : dans `Place 8`, les objets du portail temporel (`obj[27]` et `obj[28]`, `fig=0x83`) sont placés à `(136, 47)` avec `upper_priority=0, lower_priority=0`, alors que Crono/Taban/Lucca ont `2/3`. `render_field_sprites()` dans `src/real_main.c` forçait `ATTR2_PRIO(1)` pour tous les sprites, faisant ressortir le portail bleu par-dessus les arbres avant sa cinématique.
+- **Correctif `src/real_main.c`** : calcul de `gba_prio = (o->lower_priority >= 2u || o->upper_priority >= 2u) ? 1u : (u8)(3u - (o->lower_priority & 3u));` (**`+56 B` text**, **`0 B` RAM**). Les objets à priorité `0` passent en `ATTR2_PRIO(3)` derrière `BG0` et `BG1`.
+- **Preuves** :
+  - Build principal : `16 799 164 B` (`text=16 744 260`, `data=54 888`, `bss=406 095`), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+  - `python tools/test_realgame.py` → **`[ALL PASS]`** (`reg_02_house.png` hash inchangé `074bb95ee5`).
+  - `python tools/test_leene_progress.py --north-gate` → **`[PASS]`**.
+  - Diagnostic `Place 8` (supprimé) : **`diag_p8_portal_FIXED.png`** — les téléporteurs, Lucca, Crono et les arbres sont rendus exactement comme sur SNES, sans cercle bleu prématuré.
+
 ### Rechargement VRAM `World` à la fermeture de `MENU_MAIN` (29 décembre 2026)
 
 - **Bug critique trouvé et corrigé** : fermer `MENU_MAIN` (`B`) pour revenir sur `World 1000 AD` laissait les tuiles `menu_tiles` dans `CBB 0` (`world_after_menu_close.png` : décor entièrement corrompu par la police/icônes du menu).

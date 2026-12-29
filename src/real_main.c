@@ -179,6 +179,9 @@ static void sync_real_field_sprites(u16 frame)
             }
         }
 
+        u8 gba_prio = (o->lower_priority >= 2u || o->upper_priority >= 2u)
+                      ? 1u
+                      : (u8)(3u - (o->lower_priority & 3u));
         for (unsigned p = 0; p < count && oam_slot < 128u && (vram_tile + 4u) <= 1024u; p++) {
             const PoseSprite *sp = &parts[p];
             s16 sx = (s16)(ox + sp->dx);
@@ -200,7 +203,7 @@ static void sync_real_field_sprites(u16 frame)
             write_figure_tile_1d(vram_tile + 3u, &ftiles[t3], (raw3 & POSE_TILE_FLIPPED) != 0u);
             oam_mem[oam_slot].attr0 = (u16)((sy & 0x00FF) | ATTR0_SQUARE | ATTR0_4BPP);
             oam_mem[oam_slot].attr1 = (u16)((sx & 0x01FF) | ATTR1_SIZE_16);
-            oam_mem[oam_slot].attr2 = (u16)(vram_tile | ATTR2_PRIO(1) | ATTR2_PALBANK(palbank));
+            oam_mem[oam_slot].attr2 = (u16)(vram_tile | ATTR2_PRIO(gba_prio) | ATTR2_PALBANK(palbank));
             oam_slot++;
             vram_tile += 4u;
         }

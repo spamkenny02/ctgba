@@ -85,7 +85,7 @@ Parcours complet validé **100 % naturellement** (boutons GBA uniquement, aucun 
 * `Place 8` (Telepod Exhibit) : démo téléportation de Crono → disparition de Marle dans le Portail Temporel → pendentif → saut dans le Portail Temporel
 * Arrivée en **`600 AD` (`Place 0x71`, Truce Canyon)** → déclenchement naturel de **`BattleGfxFrameWork`** contre **`3 × Blue Imp`** → victoire (`HPs [70, 0, 0, 13, 13, 13] → [57, 0, 0, 0, 0, 0]`) → retour naturel **`FieldFrameWork`** (`Place 0x71`)
 
-Défaut visuel secondaire restant (non bloquant) : affichage prématuré/persistant du cercle du portail temporel (`OAM[28..39]`) en haut de `Place 8`/`113`. Le portrait de Marle sur `MENU_NAMING` (`face[1]` brut depuis `0xFF0000`) et le texte `BG2` de `Place 8` (`rows 1..10`) ont été vérifiés conformes.
+Le portail temporel de `Place 8` (`obj[27/28]`, `priority=0`) est désormais correctement masqué derrière les arbres grâce au respect de `upper_priority`/`lower_priority` dans `src/real_main.c`. Le portrait de Marle sur `MENU_NAMING` (`face[1]` brut depuis `0xFF0000`) et le texte `BG2` de `Place 8` (`rows 1..10`) ont été vérifiés conformes.
 
 ## Vérifications complémentaires (`8a5e22a` → `f8354ab`)
 * **Priorité dynamique `BG0`/`BG1` (`8a5e22a`)** : `gba_field_bg1_front()` calcule l'ordre des plans à partir des priorités par cellule SNES (`BG0_FRONT = 444`, `BG1_FRONT = 51` sur les 512 cartes, `17` sans tileset). Corrige `Place 112` (Truce Canyon Ouest : échelle, falaises, arbres), `Place 125`, `Place 142/144` et `Place 260`.
