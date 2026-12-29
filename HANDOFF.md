@@ -227,6 +227,12 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Vérification `SCENE_TITLE` (`build/diag_scene_title.gba`, 29 décembre 2026)
+
+- Fixture locale `build/diag_scene_title.gba` (diagnostic forcé, non versionnée) : entre bien en `SceneFrameWork` (`frame_work.1`) à `f=1200..1800`.
+- Capture inspectée `build/tests/diag_scene_title_f1200.png` (`non-black=1431`, identique à `f=1800`) : le **pendule doré natif 8bpp** s'affiche nettement, mais décalé à droite (`x ≈ 190 px`) faute de centrage `scroll_x` GBA `240×160`.
+- Note `MENU_SAVE` (`sram_05_load_occupied.png`) : les 3 slots sont propres ; seule la boîte d'ère en bas à gauche (`row 17..18, col 4..12`, `ERA_ROW=17, ERA_ROWS=2` de `save_screen.c`) reste un rectangle noir.
+
 ### Vérifications autonomes (`08fba9d`, 29 décembre 2026)
 
 - `python tools/test_leene_progress.py --north-gate` : **`[PASS]`** (Place `0x1B7`, `y=287`).
