@@ -227,6 +227,13 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Diagnostic Battle Tech & Item (`build/diag_btl_tech.gba`, 29 décembre 2026)
+
+- Fixture temporaire construite depuis `build/diag_btl_separated.c` (supprimée après test) avec `game.techniques_counted[0] = 1`, `game.techniques[0] = 0x80` (*Cyclone*), `game.bag_items[0] = 0xBD`, `game.bag_counts[0] = 2` (*Tonic*). Wrappers `--wrap=quick_save_return` et `--wrap=FieldPrepareBattle`. **Diagnostic forcé** (pas une rencontre naturelle).
+- **Tech (`Cyclone`)** : ouverture via `DOWN` (`hold=30`) + `A` (`hold=60`) → `diag_btl_tech_menu.png` affiche `Cyclone` + `MP` ; confirmation → **`MP` passe de `8` à `6`**, Crono exécute l'animation de saut/croissant doré de `Cyclone` (`diag_btl_tech_after.png`).
+- **Item (`Tonic`)** : ouverture via `2× DOWN` + `A` → `diag_btl_item_menu.png` affiche `Tonic : 2 Item` ; confirmation → `diag_btl_item_after.png` (début d'exécution/message, pas encore attendu jusqu'à la décrémentation de `bag_counts[0]`).
+- **Observation visuelle mineure** : pendant le saut de `Cyclone`, le sprite `OBJ` de Crono passe devant le panneau noir `BG2` (`windows_low = 0`) ; à affiner via la priorité `BG2CNT` / `OAM`.
+
 ### Correctif MENU_SAVE (`src/gba_picture.c`, 29 décembre 2026)
 
 - **`menu_front_remap_tile()`** décalé de `256` (`0x100`, tuile vide de fond de `BG2`) vers **`257..370`** (`FRONT_CHAPTERS` `0x1C0..0x27F` sur `col < 17` → `257..358`, `FRONT_SLOT_NUMBERS` `0x280..0x33F` sur `col < 2` → `359..370`, toujours `< 384 / SBB 22`).
