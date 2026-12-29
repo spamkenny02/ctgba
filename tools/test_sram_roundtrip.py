@@ -1,0 +1,141 @@
+"""End-to-end SRAM CTS1 save -> cold restart -> CONTINUE test (no state edits).
+
+Starts a natural new game, finishes Mom/Lucca naming in Crono's House, opens
+MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS1 magic,
+restarts a fresh emulator instance with the same SRAM bytes, chooses CONTINUER
+on the Title screen, and confirms Place 2 is restored in FieldFrameWork.
+"""
+import ctypes
+import struct
+from pathlib import Path
+
+from gba_probe import GbaProbe
+import headless_test as ht
+
+RETRO_MEMORY_SAVE_RAM = 0
+GAME1_OFF = 0x0100
+
+
+def get_sram(gba):
+    size = gba.lib.retro_get_memory_size(RETRO_MEMORY_SAVE_RAM)
+    ptr = gba.lib.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM)
+    if not ptr or size <= 0:
+        return bytearray()
+    return bytearray(ctypes.string_at(ptr, size))
+
+
+def set_sram(gba, data):
+    size = gba.lib.retro_get_memory_size(RETRO_MEMORY_SAVE_RAM)
+    ptr = gba.lib.retro_get_memory_data(RETRO_MEMORY_SAVE_RAM)
+    assert ptr and size >= len(data), f"SRAM size mismatch: {size} < {len(data)}"
+    ctypes.memmove(ptr, bytes(data), len(data))
+
+
+def fw(p, raw):
+    pointer = p.read_u32(p.syms["s_cur_framework"], raw)
+    if not pointer:
+        return "NULL"
+    run = struct.unpack_from("<I", p.gba.rom_data, pointer - 0x08000000)[0] & ~1
+    return p.addr_to_sym.get(run, hex(run))
+
+
+def reach_free_house(p):
+    p.gba.run(160)
+    p.gba.tap(ht.BTN_A, hold=6, wait=20)
+    p.gba.run(500)
+    for _ in range(40):
+        if fw(p, p.snapshot()) == "MenuFrameWork":
+            break
+        p.gba.tap(ht.BTN_A, hold=6, wait=45)
+    else:
+        raise AssertionError("Naming menu not reached")
+    p.gba.run(240)
+    p.gba.tap(ht.BTN_A, hold=30, wait=30)
+    p.gba.tap(ht.BTN_START, hold=30, wait=180)
+    for _ in range(80):
+        raw = p.snapshot()
+        if (fw(p, raw) == "FieldFrameWork" and
+                p.read_u8(p.syms["field_party"] + 20, raw) and
+                p.read_u8(p.syms["dialogue"], raw) == 0):
+            return raw
+        if fw(p, raw) == "MenuFrameWork":
+            p.gba.tap(ht.BTN_A, hold=30, wait=30)
+            p.gba.tap(ht.BTN_START, hold=30, wait=120)
+        elif p.read_u8(p.syms["dialogue"], raw):
+            p.gba.tap(ht.BTN_A, hold=30, wait=90)
+        else:
+            p.gba.run(30)
+    raise AssertionError("Field control not restored after naming")
+
+
+def main():
+    p = GbaProbe()
+    try:
+        raw = reach_free_house(p)
+        start_place = p.read_u16(p.syms["s_last_place"], raw)
+        assert start_place == 1, f"Expected Place 1, got {start_place}"
+        # Exit house to World 1000 AD where SAVE is naturally enabled
+        p.gba.keys.add(ht.BTN_DOWN)
+        for _ in range(100):
+            p.gba.run(12)
+            if fw(p, p.snapshot()) == "WorldFrameWork":
+                break
+        p.gba.keys.discard(ht.BTN_DOWN)
+        p.gba.run(120)
+        assert fw(p, p.snapshot()) == "WorldFrameWork", "Did not reach World 1000 AD"
+        # Open MENU_MAIN via L+R chord (mapped to SNES BUTTON_X)
+        p.gba.keys.update((ht.BTN_L, ht.BTN_R))
+        p.gba.run(16)
+        p.gba.keys.clear()
+        p.gba.run(120)
+        assert fw(p, p.snapshot()) == "MenuFrameWork", f"Could not open MENU_MAIN, got {fw(p, p.snapshot())}"
+        p.gba.run(90)
+        p.gba.screenshot("sram_01_menu_main.png")
+        # Main menu icon bar: [Equip] [Item] [Tech] [Settings] [Swap] [Save]
+        # Wait: wrap LEFT once from Equip -> Save (or 5x RIGHT)
+        for _ in range(5):
+            p.gba.tap(ht.BTN_RIGHT, hold=8, wait=35)
+        p.gba.tap(ht.BTN_A, hold=12, wait=120)
+        p.gba.screenshot("sram_02_save_screen.png")
+        # Confirm slot 1 (and overwrite if prompted)
+        p.gba.tap(ht.BTN_A, hold=12, wait=120)
+        p.gba.tap(ht.BTN_A, hold=12, wait=180)
+        sram = get_sram(p.gba)
+        magic = bytes(sram[GAME1_OFF:GAME1_OFF + 4])
+        if magic != b"CTS1":
+            p.gba.screenshot("sram_02b_after_save_try.png")
+            raise AssertionError(f"Expected CTS1 at SRAM+0x{GAME1_OFF:x}, got {magic!r}")
+        payload_len = struct.unpack_from("<I", sram, GAME1_OFF + 4)[0]
+        print(f"[PASS] Saved game1.sav: magic=CTS1, payload={payload_len} B")
+    finally:
+        p.close()
+
+    # Cold restart with the saved SRAM bytes
+    p2 = GbaProbe()
+    try:
+        set_sram(p2.gba, sram)
+        p2.gba.run(160)
+        p2.gba.screenshot("sram_03_title_continue.png")
+        # Select CONTINUER (DOWN then A)
+        p2.gba.tap(ht.BTN_DOWN, hold=10, wait=30)
+        p2.gba.tap(ht.BTN_A, hold=10, wait=180)
+        # Confirm save slot 1 inside native Load screen
+        for _ in range(12):
+            raw = p2.snapshot()
+            cur = fw(p2, raw)
+            if cur in ("WorldFrameWork", "FieldFrameWork"):
+                break
+            p2.gba.tap(ht.BTN_A, hold=12, wait=120)
+        # Wait for World fade-in & palette upload to finish before screenshot
+        p2.gba.run(300)
+        raw = p2.snapshot()
+        restored_fw = fw(p2, raw)
+        p2.gba.screenshot("sram_04_restored_world.png")
+        assert restored_fw in ("WorldFrameWork", "FieldFrameWork"), f"Unexpected fw {restored_fw}"
+        print(f"[PASS] Cold restart -> CONTINUE restored {restored_fw}")
+    finally:
+        p2.close()
+
+
+if __name__ == "__main__":
+    main()

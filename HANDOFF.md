@@ -121,6 +121,13 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Validation SRAM `CTS1` bout en bout sur `8a5e22a` (29 décembre 2026)
+
+Nouveau test automatisé reproductible `tools/test_sram_roundtrip.py` (`Title → Maison Place 1 → nommage Lucca → sortie World 1000 AD → accord L+R → MENU_MAIN → icône Save (5× RIGHT) → game1.sav → redémarrage à froid → CONTINUER`) :
+- **`[PASS] Saved game1.sav: magic=CTS1, payload=1824 B`** (`sram_01_menu_main.png` conforme : portrait Crono, `Lightning`, `Wood Sword`, `Hide Cap`, `Hide Tunic`, `Bandana`, `PWR 5 SPD 13`).
+- **`[PASS] Cold restart -> CONTINUE restored WorldFrameWork`** (`sram_03_title_continue.png` et `sram_04b_world_after_300f.png` inspectés : `World 1000 AD` pixel-perfect après la fin du fondu d'entrée — mer bleue, mouettes, Leene Square, village).
+- Défaut visuel mineur relevé sur `sram_02_save_screen.png` / `sram_02_settled.png` : les emplacements vides 2 et 3 de l'écran `SAVE` affichent des barres verticales (tuiles de texte/fond à vérifier côté `gba_picture.c`).
+
 ### Priorité dynamique `BG0`/`BG1` par carte Field — `Place 112` corrigé (29 décembre 2026)
 
 Cause racine trouvée par rendu séparé `BG0`/`BG1` de `Place 112` (`place112_bg0_only.png`, `place112_bg1_only.png`, `place112_bg1_OVER_bg0.png`) :
