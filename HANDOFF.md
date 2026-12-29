@@ -227,6 +227,14 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Vérifications autonomes (`08fba9d`, 29 décembre 2026)
+
+- `python tools/test_leene_progress.py --north-gate` : **`[PASS]`** (Place `0x1B7`, `y=287`).
+- `python tools/test_scene_future.py build/diag_future_centered.gba build/diag_future_centered.elf --state build/diag_future_centered_f2400.state` : **`[PASS]`** (Future → bouton → fondu → redémarrage → titre Mode 1).
+- **`Battle` `Cyclone` complet** (`diag_btl_full.gba` temporaire avec le nouveau `gba_picture.o`, supprimée ensuite) : **`MP 8 → 6`**, **`Blue Imp` `HP 13 → 0`** (ennemi vaincu et disparu sur `btl_full_tech.png`, panneau noir `BG2` proprement au-dessus de Crono). Diagnostic forcé.
+- **`Battle` `Tonic`** : menu `Tonic : 2 Item` confirmé ; sur ce timing, Crono `70 → 66 HP`, `8 MP`, `bag_counts[0]=2` (décrémentation non encore observée).
+- **`MENU_SAVE` slot 1 occupé** (`sram_05_load_occupied.png`, capturé pendant `test_sram_roundtrip.py` `[PASS]`) : `"1"`, `"2"`, `"3"`, **`"The Millennial Fair"`** et les deux `"No data"` sont lisibles en couleur dorée. Un masque/rectangle noir partiel apparaît temporairement à droite (`col 22..25`) et en bas à gauche pendant la transition de l'écran de sauvegarde.
+
 ### Audit visuel multi-époques (`17` lieux Field, 29 décembre 2026)
 
 - Fixture temporaire `build/diag_place_audit.gba` (supprimée après test) utilisant `real_main.c` et `gba_picture.c` actuels avec `-Wl,--wrap=quick_save_return` pour charger chaque lieu (avec `s_last_place` vérifié égal à `req`). **Diagnostic forcé** (pas progression naturelle).
