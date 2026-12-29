@@ -131,8 +131,15 @@ static void write_text_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
 static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 first_tile)
 {
     if (sbb_base == 22u) {
-        /* BG2 is 32x32 (1 screenblock) so never overflow into BG1 at SBB 24. */
+        /* BG2 is 32x32 (1 screenblock) so never overflow into BG1 at SBB 24.
+         * Also mask tile indices >= 384 (0x180): SBB 22..31 tilemaps live there,
+         * so reading them as 4bpp tiles draws vertical garbage bars (e.g. MENU_SAVE). */
         if (x >= 32u || y >= 32u) { return; }
+        u32 raw_tid = (u32)cell->tile + first_tile;
+        if (picture.sprite_tiles == &menu_sprite_tiles && raw_tid >= 384u) {
+            se_mem[22u][y * 32u + x] = 0u;
+            return;
+        }
         se_mem[22u][y * 32u + x] = gba_cell_se(cell, first_tile);
         return;
     }

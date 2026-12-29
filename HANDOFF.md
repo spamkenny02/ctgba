@@ -121,6 +121,13 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Suppression des artefacts VRAM de `MENU_SAVE` (29 décembre 2026)
+
+- Cause racine vérifiée dans `task-5162` : `BG2` (`SBB 22`, `menu_front_tiles`) référençait les indices `0x1C0..0x27F` (`FRONT_CHAPTERS[0..2]` = `448..639`), qui pointent directement dans les tilemaps **`se_mem[22..24]`** de la GBA (affichées sous forme de barres verticales dans les slots vides 2 et 3).
+- Correctif `src/gba_picture.c` : `write_cell_vram(22u, ...)` masque désormais tout indice `>= 384u` en mode Menu (`0u` transparent).
+- Build principal : `16 798 956 B` (`text=16 744 052`, **`+32 B`**, **`0 B` RAM**), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+- Suites au vert : `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`** (`sram_02_save_screen.png` propre sur les 3 emplacements, plus aucune barre verticale ; `sram_04_restored_world.png` pixel-perfect), `test_leene_progress.py --north-gate` **`[PASS]`**.
+
 ### Protection `SBB 22` / `CBB 2` et cartes `2300 AD` / `65M BC` / `12k BC` (29 décembre 2026)
 
 1. **Correctif `src/gba_picture.c`** :
