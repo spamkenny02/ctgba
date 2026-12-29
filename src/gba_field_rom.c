@@ -9,6 +9,12 @@
 #include <tonc.h>
 
 static u16 s_stream_place = 0xFFFFu;
+static bool s_bg1_front = false;
+
+bool gba_field_bg1_front(void)
+{
+    return s_bg1_front;
+}
 
 static inline u16 cell_to_gba_se(const Cell *c)
 {
@@ -104,6 +110,24 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
     u32 lw2 = lay->sizes[1].columns ? lay->sizes[1].columns : lw;
     u32 lh2 = lay->sizes[1].rows    ? lay->sizes[1].rows    : lh;
     build_layer_64x64((u16 *)se_mem[24], lay->tiles[1], lw2, lh2, tset);
+
+    /* Match SNES Mode 1 layer priority on GBA (which lacks per-tile priority):
+     * put BG1 (L2) in front of BG0 (L1) when L2 wins more overlapping cells. */
+    u32 l2_over_l1 = 0u, l1_over_l2 = 0u;
+    u32 cw = lw < lw2 ? lw : lw2;
+    u32 ch = lh < lh2 ? lh : lh2;
+    for (u32 y = 0; y < ch; y++) {
+        for (u32 x = 0; x < cw; x++) {
+            u16 mt0 = layout_tiles[lay->tiles[0] + y * lw + x] & 0x01FFu;
+            u16 mt1 = layout_tiles[lay->tiles[1] + y * lw2 + x] & 0x01FFu;
+            if (mt0 == 0u || mt1 == 0u) { continue; }
+            u8 p0 = tset[mt0].cells[0].priority;
+            u8 p1 = tset[mt1].cells[0].priority;
+            if (p1 > p0) { l2_over_l1++; }
+            else if (p0 > p1) { l1_over_l2++; }
+        }
+    }
+    s_bg1_front = (l2_over_l1 > l1_over_l2);
 
     /* Palette banks 1..7 (colours 1..15 in each bank). */
     if (rec->colours != PLACE_HAS_NONE) {

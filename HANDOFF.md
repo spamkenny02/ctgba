@@ -121,6 +121,25 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Priorité dynamique `BG0`/`BG1` par carte Field — `Place 112` corrigé (29 décembre 2026)
+
+Cause racine trouvée par rendu séparé `BG0`/`BG1` de `Place 112` (`place112_bg0_only.png`, `place112_bg1_only.png`, `place112_bg1_OVER_bg0.png`) :
+- En mode 1 SNES, l'ordre des plans dépend de la priorité par cellule (`L2(p=0) < L1(p=0) < L2(p=1) < L1(p=1)`). La GBA Mode 0 n'ayant pas de bit de priorité par cellule, une priorité figée `BG0 > BG1` masquait sur `Place 112` l'échelle de corde, les arbres d'automne et les bords de falaise portés par `BG1` (`LAYER_2`).
+- À l'inverse, `Place 1`, `Place 2`, `Place 5`, `Place 8`, `Place 113` et `Place 439` exigent `BG0 > BG1` (table, canapé, pendule, drapeaux).
+- Mesure exacte sur les tuiles superposées non vides (`mt0 != 0 && mt1 != 0`) :
+  - `Place 1/2` : `L2>L1=1, L1>L2=271` → `BG0_FRONT`
+  - `Place 5` : `L2>L1=8, L1>L2=318` → `BG0_FRONT`
+  - `Place 8` : `L2>L1=3, L1>L2=53` → `BG0_FRONT`
+  - `Place 112` : `L2>L1=299, L1>L2=5` → **`BG1_FRONT`**
+  - `Place 113` : `L2>L1=0, L1>L2=139` → `BG0_FRONT`
+  - `Place 439` : `L2>L1=31, L1>L2=186` → `BG0_FRONT`
+
+Correctif implémenté dans `include/gba_field_rom.h`, `src/gba_field_rom.c` et `src/real_main.c` (`gba_field_bg1_front()` calculé à chaque chargement de carte, **1 octet** static, **`0 B` d'EWRAM/pile en plus**) :
+- Build principal : `16 798 908 B` (`text=16 744 012`, `data=54 888`, `bss=406 095`), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+- `python tools/test_realgame.py` → **`[ALL PASS]`** (`reg_02_house.png` inspecté, conforme — table/canapé/pendule impeccables).
+- `python tools/test_leene_progress.py --north-gate` → **`[PASS]`** (`leene_progress_north_gate.png` inspecté, conforme — drapeaux/arches/escalier impeccables).
+- Diagnostic `diag_place112.gba` (supprimé après vérification) : `s_bg1_front = 1`, `diag_place112_PERFECT.png` inspecté — échelle, falaises, arbres d'automne et rocher fleuri pixel-perfect.
+
 ### Streaming grandes cartes Field et sortie Truce Canyon → Place 112 (29 décembre 2026)
 
 1. **Sortie naturelle de `Place 113` (`Truce Canyon Est`)** : depuis `build/truce_canyon_explore.state`, marche vers le nord (`y=145`) puis l'ouest jusqu'à `exit[0]` (`x=0`) → transition naturelle vers **`Place 112` (`0x70`, Truce Canyon Ouest)** à `(488, 215)` (`world_600AD_NATURAL.png`).

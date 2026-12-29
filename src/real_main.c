@@ -399,7 +399,11 @@ int main(void)
                 s_warp_hblank_on = false;
             }
             REG_DISPCNT |= DCNT_BG0 | DCNT_BG1 | DCNT_BG2;
-            REG_BG0CNT &= ~BG_8BPP;
+            {
+                bool bg1_front = gba_field_bg1_front();
+                REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 2 : 1);
+                REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
+            }
             bool left_pic_mode = (last_fw == MenuFrameWork ||
                                   last_fw == WorldFrameWork ||
                                   last_fw == BattleGfxFrameWork ||

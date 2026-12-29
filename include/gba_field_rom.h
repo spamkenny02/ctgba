@@ -28,5 +28,7 @@ typedef struct GbaLoadedPlace {
 bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out);
 /* Stream the visible native Field state through the hardware 64x64 tile ring. */
 void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y);
+/* True when the loaded place has more SNES L2-over-L1 priority cells than L1-over-L2. */
+bool gba_field_bg1_front(void);
 
 #endif /* CT_GBA_FIELD_ROM_H */
