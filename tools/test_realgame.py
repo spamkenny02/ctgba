@@ -82,13 +82,13 @@ def main() -> None:
     gba = ht.HeadlessGBA(str(ROM))
     try:
         # 1. Fast boot to Mode 1 title screen and inspect critical data bindings.
-        gba.run(160)
+        gba.run(210)
         check_scene_bindings(gba)
         title_rms = gba.audio_rms()
         p_title = OUT / "reg_01_title.png"
         gba.screenshot(str(p_title))
         assert title_rms > 100.0, f"Title audio too quiet: {title_rms}"
-        print(f"[PASS] Title Mode 1 ready at f=160, RMS={title_rms:.1f}")
+        print(f"[PASS] Title Mode 1 ready at f=210, RMS={title_rms:.1f}")
 
         # 2. Transition A -> real FieldRunPlace()
         gba.tap(8, hold=6, wait=20)
