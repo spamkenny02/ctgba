@@ -540,6 +540,11 @@ static void flush_sprites_oam(void)
         u16 vf = sp->vflip ? ATTR1_VFLIP : 0u;
         /* SNES priority 3=front..0=back -> GBA priority 0=front..3=back. */
         u16 prio = (u16)(3u - (sp->priority & 3u));
+        /* In Battle, keep fighter/effect sprites behind the BG2 HUD panel (prio 0)
+         * while letting common UI sprites (cursor hand, numbers) draw above it. */
+        if (picture.sprite_tiles == &battle_sprite_tiles && prio == 0u && sp->tile >= BATTLE_COMMON_TILES) {
+            prio = 1u;
+        }
         u16 pb = (u16)(sp->palette & 15u);
         unsigned px = sp->large ? picture.sprite_large : picture.sprite_small;
         u16 obj_tile = sp->tile;
