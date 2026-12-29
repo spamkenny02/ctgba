@@ -227,6 +227,19 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Correctif MENU_SAVE (`src/gba_picture.c`, 29 décembre 2026)
+
+- **`menu_front_remap_tile()`** décalé de `256` (`0x100`, tuile vide de fond de `BG2`) vers **`257..370`** (`FRONT_CHAPTERS` `0x1C0..0x27F` sur `col < 17` → `257..358`, `FRONT_SLOT_NUMBERS` `0x280..0x33F` sur `col < 2` → `359..370`, toujours `< 384 / SBB 22`).
+- **`tiles_changed()` / `tiles_clear()` / `tile_at()`** pour `menu_front_tiles` :
+  - Utilisent **`write_tile_vram_4bpp()`** (au lieu de `write_text_tile_vram_4bpp()`) pour garder le pixel `0` transparent sur les cadres gris de `MENU_SAVE`.
+  - Élargi la plage interceptée à `(first + count) > 0x1C0u && first < 0x340u` et ajouté `memset` dans `tiles_clear()`.
+  - Isolé le tampon RAM de `menu_front_tiles` dans la moitié haute de `s_over_letters` (`142..255`) et empêché `tiles_changed()` de `menu_front_tiles` d'écraser les tuiles VRAM `>= 256` via `CT_TEXT_VRAM`.
+- **Résultats observés** :
+  - Build `build/ct_gba_realgame.gba` : `text=16 744 996`, `data=54 888`, `bss=406 095`, `ROM fixed!` (`EWRAM end=0x0203F8E4`, `1 820 B` libres ; `IWRAM data_end=0x03006958`, `5 544 B` pile libres).
+  - `python tools/test_sram_roundtrip.py` : **`[PASS]`** (`CTS1`, `1824 B`, cold restart → `CONTINUE` → `WorldFrameWork`).
+  - Inspection visuelle `build/tests/sram_02_save_screen.png` : fond bleu nuit propre, cadres gris nets, `1`, `2`, `3` et les 3 `No data` transparents lisibles. **Limite mineure restante** : quelques lettres blanches résiduelles (`old`, `Y`) apparaissent encore à droite des slots 1 et 2 (`row 4 col 23..25` et `row 8 col 25`), non bloquantes.
+  - Note : `test_realgame.py` et `test_leene_progress.py --north-gate` étaient `[ALL PASS]`/`[PASS]` sur l'itération précédente (`257..370` + `write_tile_vram_4bpp`) et seront relancés dans cette vérification.
+
 Points visuels vérifiés après la progression naturelle (29 décembre 2026) :
 - `marle_naming_screen.png` : **NON un bug**. Vérification directe de `menu_face_tiles`/`menu_face_colours` (`build/tests/all_8_menu_faces.png` + `menu_pictures.py`) : `member_row=1`, `BANK=0xFF0000`, `face[1]` provient directement des octets bruts consécutifs de `Chrono Trigger (USA).sfc` (portrait officiel de Marle, `face[5]` étant Ayla).
 - `place8_lucca_talk.png` : **NON un bug**. `BG2` (`rows 1..10`) contient intégralement les 4 lignes non rognées ; la 1re ligne était simplement en cours d'animation de scroll natif lors de la capture.

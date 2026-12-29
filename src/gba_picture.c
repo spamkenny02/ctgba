@@ -67,14 +67,15 @@ static bool menu_front_remap_tile(u32 tile, u32 *out_vram)
 {
     /* FRONT_CHAPTERS (0x1C0..0x27F, 3 slots x 2 rows x 32 cols) and
      * FRONT_SLOT_NUMBERS (0x280..0x33F) live past SBB 22 (tile 384).
-     * Remap their visible columns into CBB 2 slots 256..375 (0 B RAM). */
+     * Keep tile 256 (0x100) untouched as BG2's blank fill tile, and remap
+     * visible columns into CBB 2 slots 257..370 (0 B RAM). */
     if (tile >= 0x1C0u && tile < 0x280u) {
         u32 off = tile - 0x1C0u;
         u32 slot = off >> 6;
         u32 row = (off >> 5) & 1u;
         u32 col = off & 31u;
-        if (col < 18u) {
-            *out_vram = 256u + slot * 36u + row * 18u + col;
+        if (col < 17u) {
+            *out_vram = 257u + slot * 34u + row * 17u + col;
             return true;
         }
         return false;
@@ -85,7 +86,7 @@ static bool menu_front_remap_tile(u32 tile, u32 *out_vram)
         u32 row = (off >> 5) & 1u;
         u32 col = off & 31u;
         if (col < 2u) {
-            *out_vram = 364u + slot * 4u + row * 2u + col;
+            *out_vram = 359u + slot * 4u + row * 2u + col;
             return true;
         }
         return false;
@@ -218,6 +219,12 @@ static u32 tilemap_sbb(const TileMap *map)
 
 Tile *tile_at(TileSet *set, u32 tile)
 {
+    if (set == &menu_front_tiles) {
+        u32 mapped = 0u;
+        if (menu_front_remap_tile(tile, &mapped)) {
+            return &s_over_letters[(mapped - 257u) + 142u];
+        }
+    }
     if (set != NULL && set->colours == 4u &&
         tile >= CT_TEXT_FIRST && tile < (CT_TEXT_FIRST + CT_TEXT_COUNT)) {
         return &s_over_letters[tile - CT_TEXT_FIRST];
@@ -238,12 +245,25 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
             s_battle_pose_valid |= 1u << slot;
         }
     }
+    if (set == &menu_front_tiles && (first + count) > 0x1C0u && first < 0x340u) {
+        u32 lo = (first > 0x1C0u) ? first : 0x1C0u;
+        u32 hi = ((first + count) < 0x340u) ? (first + count) : 0x340u;
+        for (u32 t = lo; t < hi; t++) {
+            u32 mapped = 0u;
+            if (menu_front_remap_tile(t, &mapped)) {
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters[(mapped - 257u) + 142u]);
+            }
+        }
+        set->version++;
+        if (first >= 0x1C0u) { return; }
+    }
     if (set->colours == 4u) {
         u32 end = first + count;
         u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
         u32 hi = (end < (CT_TEXT_FIRST + CT_TEXT_COUNT)) ? end : (CT_TEXT_FIRST + CT_TEXT_COUNT);
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
+            if (set == &menu_front_tiles && (CT_TEXT_VRAM + idx) >= 256u) { continue; }
             write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
         }
     }
@@ -324,6 +344,20 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
         return;
     }
     if (set == &battle_sprite_tiles && first == 0u) { s_battle_pose_valid = 0u; }
+    if (set == &menu_front_tiles && (first + count) > 0x1C0u && first < 0x340u) {
+        u32 lo = (first > 0x1C0u) ? first : 0x1C0u;
+        u32 hi = ((first + count) < 0x340u) ? (first + count) : 0x340u;
+        for (u32 t = lo; t < hi; t++) {
+            u32 mapped = 0u;
+            if (menu_front_remap_tile(t, &mapped)) {
+                u32 idx = (mapped - 257u) + 142u;
+                memset(&s_over_letters[idx], 0, sizeof(Tile));
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters[idx]);
+            }
+        }
+        set->version++;
+        if (first >= 0x1C0u) { return; }
+    }
     if (set->colours == 4u) {
         u32 end = first + count;
         u32 lo = (first > CT_TEXT_FIRST) ? first : CT_TEXT_FIRST;
