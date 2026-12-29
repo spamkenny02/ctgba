@@ -77,6 +77,16 @@ make                                       # compile la ROM GBA
 python tools/headless_test.py build/ct_gba_nativecore.gba
 ```
 
+## Progression naturelle vérifiée (29 décembre 2026)
+Parcours complet validé **100 % naturellement** (boutons GBA uniquement, aucun flag/savestate/warp forcé) depuis une nouvelle partie sur `build/ct_gba_realgame.gba` :
+* `Title` → Maison de Crono → nommage Lucca → `World 1000 AD` → `Place 5` (Leene Square) → `Place 439` (cloche de Leene)
+* Rencontre & choc avec Marle → pendentif → recrutement & nommage de Marle
+* Dialogue fille fontaine (`Place 5`, `story[0x55]=0x8c`) → scène des bonbons (`Place 439`, `story[0x55]=0x84`)
+* `Place 8` (Telepod Exhibit) : démo téléportation de Crono → disparition de Marle dans le Portail Temporel → pendentif → saut dans le Portail Temporel
+* Arrivée en **`600 AD` (`Place 0x71`, Truce Canyon)** → déclenchement naturel de **`BattleGfxFrameWork`** contre **`3 × Blue Imp`** → victoire (`HPs [70, 0, 0, 13, 13, 13] → [57, 0, 0, 0, 0, 0]`) → retour naturel **`FieldFrameWork`** (`Place 0x71`)
+
+Défauts visuels secondaires restants à corriger : portrait d'Ayla sur l'écran de nommage de Marle, rendu prématuré/persistant du cercle du portail temporel (`Place 8`/`113`), rognage haut de la 1re ligne d'un dialogue 4 lignes dans `Place 8`.
+
 ## Prochaine étape pour la ROM 100 % native
 * Remplacer l'entrypoint `GameMain_GBA` par le vrai `GameMain` (`field/main_loop.c`) en implémentant le flush VRAM/OAM complet dans `src/gba_picture.c`.
 * Router `world_obj` et `menu_obj`/`scene_obj` via des **overlays `.bss` en EWRAM (`256 KB`)** (un seul mode actif à la fois).

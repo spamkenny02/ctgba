@@ -121,6 +121,28 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Progression naturelle complète jusqu'en 600 AD et 1er combat gagné (29 décembre 2026)
+
+Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de savestate, aucun flag forcé, aucun warp forcé — uniquement les boutons GBA), sur la ROM `build/ct_gba_realgame.gba` issue de `0264b4a` / `e6a9901` :
+
+1. **Déblocage du Téléporteur (`Place 5`)** : depuis `build/marle_FOLLOWING_crono.state` (`Place 439`), retour sud vers `Place 5` (`story[0x55]=0x0c`), dialogue naturel avec la petite fille près de la fontaine (`obj[22]` à `(344, 534)`, texte *« This is Leene Square. »* / *« A's device is all set up. »*), activant naturellement **`story[0x55]=0x8c`** (bit 7). Captures inspectées : `place5_marle_telepod_unlock.png`, `place5_test_seller.png`, `place5_girl_done.png`.
+2. **Scène des bonbons (`Place 439`)** : retour nord vers `Place 439`, les deux spectateurs devant le Téléporteur sont bien cachés. Déclenchement naturel à `(392, 55)` de la scène des bonbons (*« AA: Hold your horses! I want to get some candy. »*), attente sans bouger (*« AA: Give me just a second! »*) jusqu'à `story[0x55]=0x84` et retour de Marle dans l'équipe (`obj[3] = (456, 111)`). Captures inspectées : `place8_NATURAL_entry.png`, `marle_candy_ready.png`, `place8_NATURAL_ACTUALLY_INSIDE.png`.
+3. **Exposition du Téléporteur (`Place 8`) et Portail Temporel** :
+   - Entrée naturelle dans `Place 8` à `(136, 191)` (`place8_NATURAL_SUCCESS.png`), discours *« Super Dimension Warp »* (`place8_lucca_talk.png`).
+   - Dialogue avec Lucca (`story[0x00]: 0x08 → 0x0a`), téléportation de Crono du pod gauche `(72, 95)` vers le pod droit `(184, 95)` (`place8_AFTER_CRONO_TELEPORT.png`).
+   - Dialogue avec Marle (`obj[4]`), disparition de Marle dans le Portail Temporel avec étincelles et pendentif au sol sur le pod gauche (`place8_MARLE_SUCKED_IN.png`), explication de Lucca (*« The warp field se... »*, `story[0x00]=0x0c`, `place8_PENDANT_ON_FLOOR.png`).
+   - Récupération du pendentif et saut dans le Portail Temporel → transition naturelle vers **`Place 113` (`0x71`, Truce Canyon `600 AD`)** (`truce_canyon_600AD_NATURAL.png`).
+4. **Premier combat naturel `Field → Battle → Field` (`Place 0x71`, Truce Canyon)** :
+   - Descente dans Truce Canyon (`(136, 127) → (136, 143)`), déclenchement naturel de **`BattleGfxFrameWork`** contre **`3 × Blue Imp`** (`HPs=[70, 0, 0, 13, 13, 13]`, `battle_NATURAL_ACTIVE.png`, `battle_NATURAL_MENU.png`).
+   - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
+   - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
+
+Défauts visuels secondaires observés à corriger ensuite (non bloquants pour la progression) :
+- `marle_naming_screen.png` affiche le portrait d'Ayla (tuiles + palette) au lieu de celui de Marle sur l'écran `MENU_NAMING` de Marle (`MenuFaceShow` dans `native/ct/src/menu/name_entry.c` utilise `member_row`).
+- `Place 8` et `Place 113` affichent le cercle bleu du portail temporel de façon prématurée/persistante en haut de l'écran avant son ouverture scriptée.
+- `place8_lucca_talk.png` : la première ligne d'une boîte de dialogue de 4 lignes dans `Place 8` est légèrement rognée en haut.
+- `battle_NATURAL_MENU.png` : texte `Att. mp` hérité littéralement de `s_battle_window_text[1]` côté moteur natif (`native/ct`).
+
 ### Scène Future, scripts communs et état courant après ff96df1
 
 Sortie Future vérifiée ensuite — le premier appui A à f2400 précède la fin de SCRIPT_LOOP_FRAMES (commande 357), puis le script atteint sa boucle d'attente 359. Le second appui entraîne le fondu, system_restart et le titre GBA Mode 1. `tools/test_scene_future.py` vérifie scene_number 7/light 15 au départ, puis Mode 1/light 0 et demande restart consommée, avec capture `future_live_title_return.png`. Test exécuté avec le couple ROM/ELF diag_future_centered et son état f2400, en rendant une frame après restauration pour rafraîchir le framebuffer Python.
