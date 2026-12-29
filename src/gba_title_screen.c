@@ -114,72 +114,78 @@ static void set_pendulum_affine(s16 angle_bam, s16 pivot_scr_x, s16 pivot_scr_y,
 static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor)
 {
     static const s16 g_goals[5] = { 103, 119, 134, 154, 169 };
-    const s16 x_shift = 16;
-    const s16 rest_y = 66;
-    const s16 emblem_rest_x = 72;
-    const s16 emblem_rest_y = 32;
+    /* On SNES title_screen.c, the pendulum starts, swings, and settles on the LEFT
+     * (centre_x = 0x20), with the C emblem docking onto it and CHRONO/TRIGGER extending right. */
+    const s16 pend_piv_x = 50;
+    const s16 emblem_rest_x = 46;
+    const s16 emblem_rest_y = 30;
+    const s16 x_shift = -10;
+    const s16 rest_y = 64;
 
-    /* Match SNES SceneTitleSwing: damp swing width gradually toward rest. */
-    s32 amp = (tick < 360u) ? (s32)(4800 - (tick * 4800) / 360) : 0;
+    /* Swing starts immediately on the left and damps smoothly to rest. */
+    s32 amp = (tick < 360u) ? (s32)(3200 - (tick * 3200) / 360) : 0;
     s16 angle = (s16)((lu_cos((u16)(tick * 520u)) * amp) >> 12);
-    s16 piv_x = (tick < 68u) ? (s16)(136 - ((tick * 56) / 68)) : 80;
-    /* Chain is at col 12+3=15 (x=120..127), bob spans rows 18..26 (y=144..215).
-     * Scale 1.7x (435/256) fits the full swinging chain + golden bob above the menu. */
-    set_pendulum_affine(angle, piv_x, 0, 124, 0, 435);
+    /* Scale 1.7x (435/256) fits the full swinging chain + golden bob above the menu. */
+    set_pendulum_affine(angle, pend_piv_x, 0, 124, 0, 435);
 
-    if (tick < 48u) {
+    /* Phase 1 (tick < 60): pendulum alone swinging on the left (SNES opening beat). */
+    bool show_word = (tick >= 100u);
+    if (!show_word) {
         REG_DISPCNT &= (u16)~DCNT_BG0;
     } else {
         REG_DISPCNT |= DCNT_BG0;
-        s16 word_scroll_x = -24;
-        if (tick < 88u) {
-            s32 rem = 88 - (s32)tick;
-            word_scroll_x = (s16)(-24 - (rem * rem) / 40);
+        u16 wt = (u16)(tick - 100u);
+        s16 word_scroll_x = -2;
+        if (wt < 40u) {
+            s32 rem = 40 - (s32)wt;
+            word_scroll_x = (s16)(-2 - (rem * rem) / 40);
         }
         gba_video_set_scroll(0, word_scroll_x, 0);
     }
 
-    /* Match SNES SceneTitleWheelIn: circular arc over 68 frames. */
-    s16 ex = emblem_rest_x, ey = emblem_rest_y;
-    if (tick < 68u) {
-        u16 arc_bam = (u16)((68u - tick) * 180u);
-        s32 off_x = (lu_sin(arc_bam) * 64) >> 12;
-        s32 off_y = ((4096 - lu_cos(arc_bam)) * 42) >> 12;
-        ex = (s16)(emblem_rest_x + off_x);
-        ey = (s16)(emblem_rest_y - off_y);
-    }
-
-    /* Match SNES SceneTitleColoursTwo: brief yellow/white flash when TITLE_LINE lands. */
-    if (tick >= 48u && tick < 64u) {
-        u16 boost = (u16)((64u - tick) * 1u);
-        for (u32 c = 1u; c < TITLE_LOGO_PAL_COUNT && c < 128u; c++) {
-            u16 base = title_logo_pal_bgr15[c];
-            u16 r = (u16)((base & 31u) + boost);
-            u16 g = (u16)(((base >> 5) & 31u) + boost);
-            u16 b = (u16)((base >> 10) & 31u);
-            if (r > 31u) { r = 31u; }
-            if (g > 31u) { g = 31u; }
-            pal_obj_mem[c] = (u16)(r | (g << 5) | (b << 10));
-        }
-    } else if (tick == 64u) {
-        dma3_cpy(&pal_obj_mem[0], title_logo_pal_bgr15, TITLE_LOGO_PAL_COUNT * sizeof(u16));
-    }
-
     u32 oam_idx = 0;
-    draw_title_parts(&oam_idx, title_emblem_parts, TITLE_EMBLEM_COUNT, ex, ey);
-    if (tick >= 48u) {
-        draw_title_parts(&oam_idx, title_line_parts, TITLE_LINE_COUNT,
-                         (s16)(emblem_rest_x + 2), (s16)(emblem_rest_y + 42));
-    }
+    if (tick >= 60u) {
+        u16 et = (u16)(tick - 60u);
+        /* Match SNES SceneTitleWheelIn: circular arc over 68 frames onto left pendulum. */
+        s16 ex = emblem_rest_x, ey = emblem_rest_y;
+        if (et < 68u) {
+            u16 arc_bam = (u16)((68u - et) * 180u);
+            s32 off_x = (lu_sin(arc_bam) * 64) >> 12;
+            s32 off_y = ((4096 - lu_cos(arc_bam)) * 42) >> 12;
+            ex = (s16)(emblem_rest_x + off_x);
+            ey = (s16)(emblem_rest_y - off_y);
+        }
+        /* Match SNES SceneTitleColoursTwo: brief yellow/white flash when TITLE_LINE lands. */
+        if (et >= 40u && et < 56u) {
+            u16 boost = (u16)(56u - et);
+            for (u32 c = 1u; c < TITLE_LOGO_PAL_COUNT && c < 128u; c++) {
+                u16 base = title_logo_pal_bgr15[c];
+                u16 r = (u16)((base & 31u) + boost);
+                u16 g = (u16)(((base >> 5) & 31u) + boost);
+                u16 b = (u16)((base >> 10) & 31u);
+                if (r > 31u) { r = 31u; }
+                if (g > 31u) { g = 31u; }
+                pal_obj_mem[c] = (u16)(r | (g << 5) | (b << 10));
+            }
+        } else if (et == 56u) {
+            dma3_cpy(&pal_obj_mem[0], title_logo_pal_bgr15, TITLE_LOGO_PAL_COUNT * sizeof(u16));
+        }
 
-    for (u32 g = 0; g < TITLE_GROUP_COUNT; g++) {
-        s32 start_x = 90;
-        s32 gx = start_x + (((s32)tick * (s32)gba_title_group_speeds[g]) >> 4);
-        if (gx > g_goals[g]) { gx = g_goals[g]; }
-        draw_title_parts(&oam_idx,
-                         &title_group_parts[title_group_starts[g]],
-                         title_group_counts[g],
-                         (s16)(gx + x_shift), rest_y);
+        draw_title_parts(&oam_idx, title_emblem_parts, TITLE_EMBLEM_COUNT, ex, ey);
+        if (et >= 40u) {
+            draw_title_parts(&oam_idx, title_line_parts, TITLE_LINE_COUNT,
+                             (s16)(emblem_rest_x + 2), (s16)(emblem_rest_y + 42));
+        }
+
+        for (u32 g = 0; g < TITLE_GROUP_COUNT; g++) {
+            s32 start_x = 90;
+            s32 gx = start_x + (((s32)et * (s32)gba_title_group_speeds[g]) >> 4);
+            if (gx > g_goals[g]) { gx = g_goals[g]; }
+            draw_title_parts(&oam_idx,
+                             &title_group_parts[title_group_starts[g]],
+                             title_group_counts[g],
+                             (s16)(gx + x_shift), rest_y);
+        }
     }
     for (u32 i = oam_idx; i < 128u; i++) {
         oam_mem[i].attr0 = ATTR0_HIDE;

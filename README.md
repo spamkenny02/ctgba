@@ -1,7 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
 État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 793 572 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 793 396 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
 * **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**, **`+9 152 B`** gagnés via `gba_state.c` `24 Ko` + `s_line_scratch[226]`), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
 * **Écran titre Mode 1 + Démo** : pendule doré affine `BG2` restauré (`scale_q8=435`, amortissement jusqu'au repos), arc trigonométrique du `C`, flash doré `TITLE_LINE`, fondus d'entrée/sortie, logo `CHRONO TRIGGER` centré (`+24 px`), menu épuré (`> NOUVELLE PARTIE` / `> CONTINUER`), musique `0x30` (`RMS=336.2`) et **attract mode** plein écran sans bandeau après ~12 s d'inactivité (`5 → 112 → 340 → 10`, retour instantané `A`/`START`/`B`).
 * **Panneau `Battle` `BG2`** : fond bleu nuit Chrono Trigger `RGB15(2, 3, 14)` et liseré de séparation net (tuile `371` dans `CBB 2`, `0 B` d'EWRAM), `battle_live_ready.png` / `battle_live_enemy_defeated.png` vérifiés.

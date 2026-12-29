@@ -236,6 +236,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
   - **Fondu d'entrée (`0 → 15`) et fondu de sortie (`15 → 0`)** sur `A`/`START` (`SceneTitleLeaveByButton`).
 - **Validation** (`task-6214`) : `build/ct_gba_realgame.gba` **`16,793,572 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres) ; `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`** ; captures `intro_iso_f40_arc.png`, `intro_iso_f52_flash.png`, `intro_iso_f90_swing.png` et `reg_01_title.png` vérifiées.
 
+- **Fix position pendule à gauche (fidèle SNES)** (`src/gba_title_screen.c`, `task-6239`, `task-6250`) : le pivot du pendule est désormais **fixe sur la gauche** (`pend_piv_x = 50`, aligné sur `centre_x = 0x20` de `title_screen.c`), sans dérive vers le centre-droit. Phase 1 (`tick=0..59`) : pendule seul oscillant à gauche ; puis arc du `C` (`tick>=60`), flash doré, glissement de `CHRONO TRIGGER` (`emblem_rest_x=46`, `x_shift=-10`, `word_scroll_x=-2`). Captures `intro_left_f55.png`, `intro_left_f95.png`, `intro_left_f140.png`, `intro_left_final.png` vérifiées. ROM **`16,793,396 B`** (`EWRAM 10,972 B` libres, `stack 5,544 B` libres), `test_realgame.py` **`[ALL PASS]`**.
+
 ### Attract mode / démo automatique (`src/gba_title_screen.c`, `src/real_main.c`, 29 décembre 2026)
 
 - Après `720` frames (`~12 s`) sans appui sur l'écran d'accueil, `gba_run_title_demo()` (`0 B` d'EWRAM supplémentaire, réutilise `s_place_cache`) enchaîne `4` cartes iconiques (`5` Leene Square, `112` Truce Canyon, `340` Ocean Palace, `10` labo de Lucca) en panoramique musical avec fondu d'entrée/sortie et bandeau `DEMO`.
