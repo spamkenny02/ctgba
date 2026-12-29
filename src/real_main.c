@@ -279,8 +279,6 @@ void gba_run_title_demo(void)
             gba_music_play(s_place_cache.music_id);
         }
         gba_ui_clear();
-        gba_ui_box(11, 16, 8, 3);
-        gba_ui_put_str(13, 17, "DEMO");
 
         s16 max_x = (s_place_cache.width_px > GBA_SCREEN_WIDTH)
             ? (s16)(s_place_cache.width_px - GBA_SCREEN_WIDTH) : 0;
