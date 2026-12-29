@@ -1,5 +1,16 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 800 044 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **Mémoire hardware GBA** : `EWRAM end = 0x0203F8E4` (`1 820 B` libres), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
+* **Tests verts** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`), `tools/test_leene_progress.py --north-gate` **`[PASS]`**, `tools/test_battle_transition.py` **`[PASS]`** (fixture relinkée).
+* **Correctifs récents (`189b7b8` → `b1cdb0f`)** :
+  * `189b7b8` : `gba_world_reload_vram()` restaure les tiles/sprites World au retour de `MENU_MAIN → B → World`.
+  * `eb3aa8a` : priorités `FieldObject` (`upper_priority` / `lower_priority`) corrigent le portail temporel de `Place 8`.
+  * `30b0ee3` : remappage `MENU_SAVE` décalé vers `CBB 2` `257..370` (sans écraser la tuile vide `0x100`), pixel `0` transparent (`1`, `2`, `3` et les 3 `No data` lisibles).
+  * `b1cdb0f` : en `Battle`, les combattants/effets (`sp->tile >= BATTLE_COMMON_TILES`) passent en `ATTR2_PRIO(1)` derrière le panneau noir `BG2` (`BG_PRIO(0)`), tandis que la main du curseur reste en priorité `0` devant `BG2`.
+  * Diagnostics forcés documentés (`fc91295`, `48e8955`) : *Cyclone* (`MP 8 → 6`, animation dorée) et *Tonic* visibles dans les sous-menus `Battle` ; **`17/17`** lieux Field multi-époques (`115, 118, 121, 128, 130, 135, 138, 146, 152, 155, 160, 175, 180, 185, 250, 290, 425`) chargés sans crash ni corruption.
+
 Rencontre naturelle de **Marle** débloquée dans `Place 439` (`story[0x54] |= 0x80u` de `Place 0` restauré dans `src/real_main.c` et `src/gba_native_stubs.c`). Parcours naturel depuis une nouvelle partie validé jusqu'au choc et à la cinématique complète de la cloche de Leene (`marle_natural_VISIBLE.png`, `marle_dlg_01.png` : `GIRL: Hey!!`, `story[0x54]` `0x80 → 0x00 → 0x50`). ROM `16 798 636 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
 
 Onde `SCENE_WARP` hardware (`II_HBLANK`) implémentée dans `src/gba_scene_compact.c` / `src/real_main.c` (`0 B` d'EWRAM supplémentaire, `BG0`/`BG1` en contre-phase pilotés par `scene_moving.warp.slope`, désactivée hors Warp). Captures live vérifiées sur diagnostic forcé (`diag_warp_wave_f1200.png`, `diag_warp_wave_f1800.png`). ROM `16 798 604 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
@@ -93,6 +104,7 @@ Le portail temporel de `Place 8` (`obj[27/28]`, `priority=0`) est désormais cor
 * **SRAM `CTS1` bout en bout** (`tools/test_sram_roundtrip.py`) : **`[PASS]`** (`game1.sav` `CTS1` `1824 B`, redémarrage à froid → `CONTINUER` → `World 1000 AD` restauré pixel-perfect).
 * **Menus (`f8354ab`)** : les 6 panneaux de `MENU_MAIN` (`Equip`, `Item`, `Tech`, `Settings`, `Order`, `Save`) navigués sans crash ; indices `BG2 >= 384` masqués pour supprimer les barres verticales des slots vides de `MENU_SAVE`.
 
-## Prochaine étape pour la ROM 100 % native
-* Remplacer l'entrypoint `GameMain_GBA` par le vrai `GameMain` (`field/main_loop.c`) en implémentant le flush VRAM/OAM complet dans `src/gba_picture.c`.
-* Router `world_obj` et `menu_obj`/`scene_obj` via des **overlays `.bss` en EWRAM (`256 KB`)** (un seul mode actif à la fois).
+## Prochaines étapes
+* Poursuivre la progression naturelle en `600 AD` (`Place 113 → Place 112 → World 600 AD → Truce Village → Guardia Castle 600 AD → Manoria Cathedral → Yakra`).
+* Finaliser les quelques détails visuels mineurs : pixels blancs résiduels (`old`, `Y`) à droite des slots 1/2 de `MENU_SAVE`, et vérification de la décrémentation complète de `bag_counts[0]` lors de l'usage de *Tonic* en combat.
+* Vérifier `SceneTitle` et les autres scènes/effets (`SCENE_WARP` en transition naturelle).
