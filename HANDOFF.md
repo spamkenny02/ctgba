@@ -227,6 +227,14 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Audit visuel multi-époques (`17` lieux Field, 29 décembre 2026)
+
+- Fixture temporaire `build/diag_place_audit.gba` (supprimée après test) utilisant `real_main.c` et `gba_picture.c` actuels avec `-Wl,--wrap=quick_save_return` pour charger chaque lieu (avec `s_last_place` vérifié égal à `req`). **Diagnostic forcé** (pas progression naturelle).
+- **`17/17` lieux chargés en `field_frame_work.0` sans crash ni corruption de palette/tuiles** :
+  - Lot 1 : `115` (`0x073`), `118` (`0x076`), `128` (`0x080`, ascenseur 2300 AD), `146` (`0x092`, montagnes/Denadoro), `152` (`0x098`), `155` (`0x09B`, cuisine Guardia Castle 600 AD), `160` (`0x0A0`, grotte/coffres).
+  - Lot 2 : `121` (`0x079`, salle à manger Guardia Castle), `130` (`0x082`, escalier rouge), `135` (`0x087`, Zenan Bridge), `138` (`0x08A`, cuisine Guardia Castle 600 AD avec chef), `175` (`0x0AF`), `180` (`0x0B4`, escalier/gargouille Magus Castle), `185` (`0x0B9`), `250` (`0x0FA`, base 2300 AD avec boîte de dialogue ouverte), `290` (`0x122`, grotte), `425` (`0x1A9`, hutte 65M BC avec peaux de tigre).
+- Captures locales conservées sous `build/tests/audit_p*.png` (ignorées par git).
+
 ### Diagnostic Battle Tech & Item (`build/diag_btl_tech.gba`, 29 décembre 2026)
 
 - Fixture temporaire construite depuis `build/diag_btl_separated.c` (supprimée après test) avec `game.techniques_counted[0] = 1`, `game.techniques[0] = 0x80` (*Cyclone*), `game.bag_items[0] = 0xBD`, `game.bag_counts[0] = 2` (*Tonic*). Wrappers `--wrap=quick_save_return` et `--wrap=FieldPrepareBattle`. **Diagnostic forcé** (pas une rencontre naturelle).
