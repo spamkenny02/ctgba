@@ -148,9 +148,11 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
 void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y)
 {
     if (place_id >= PLACES) { return; }
-    /* The initial 512x512 sheet already covers this view. Start streaming
-     * only when its edge is crossed, then keep refreshing on the return. */
-    if (camera_x <= 512 - GBA_SCREEN_WIDTH && camera_y <= 512 - GBA_SCREEN_HEIGHT &&
+    /* The initial 512x512 sheet already covers small maps within view.
+     * Always stream maps larger than 512x512 (or once their edge is crossed). */
+    bool fits_512 = field_map.layers[0].columns <= 32u && field_map.layers[0].rows <= 32u &&
+                    field_map.layers[1].columns <= 32u && field_map.layers[1].rows <= 32u;
+    if (fits_512 && camera_x <= 512 - GBA_SCREEN_WIDTH && camera_y <= 512 - GBA_SCREEN_HEIGHT &&
         s_stream_place != place_id) { return; }
     s_stream_place = place_id;
     const PlaceRecord *record = &place_records[place_id];

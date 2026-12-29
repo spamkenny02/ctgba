@@ -121,6 +121,15 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Streaming grandes cartes Field et sortie Truce Canyon → Place 112 (29 décembre 2026)
+
+1. **Sortie naturelle de `Place 113` (`Truce Canyon Est`)** : depuis `build/truce_canyon_explore.state`, marche vers le nord (`y=145`) puis l'ouest jusqu'à `exit[0]` (`x=0`) → transition naturelle vers **`Place 112` (`0x70`, Truce Canyon Ouest)** à `(488, 215)` (`world_600AD_NATURAL.png`).
+2. **Correctif `src/gba_field_rom.c` (`fits_512`)** : `gba_field_stream_layers` ignorait les grandes cartes (`> 512×512 px`) tant que `camera_x <= 272 && camera_y <= 352`. Ajout du test `fits_512` (`columns <= 32 && rows <= 32` sur les deux couches) pour streamer systématiquement toute carte `> 512 px`.
+   - Build principal : `16 798 668 B` (`+32 B` text, **`0 B` RAM**), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+   - `python tools/test_realgame.py` → **`[ALL PASS]`** (`reg_02_house.png` inspecté, conforme ; hash actualisé `50dc7a1047 → 36481210f3` avec streaming actif sur `Place 1` qui déclare `64×64` tuiles).
+   - `python tools/test_leene_progress.py --north-gate` → **`[PASS]`** (`leene_progress_natural.png` et `leene_progress_north_gate.png` inspectés, conformes).
+3. **Diagnostic `Place 112` (`diag_place112.gba`, non versionné)** : `L0=32×64`, `L1=32×32`, `ground_sheet_sets[20]=[58,59,60,255,255,255]`, `side_set_of_place[112]=0xFFFF`, `CBB0` bien chargé (`sheet 60` + `0x3E0..0x3FF`). Les tuiles `16×16` mélangées visibles sur `diag_place112_FIXED.png` (rivière / bas-droite `BG0`/`BG1`) ne viennent donc pas de `fits_512`, mais d'un défaut de priorité **par cellule** (`cell->priority` SNES non représentable nativement en Mode 0 GBA) ou d'un décalage `BG0`/`BG1` propre à `Place 112`. À investiguer au prochain jalon avant de poursuivre `Place 112 → World 600 AD`.
+
 ### Progression naturelle complète jusqu'en 600 AD et 1er combat gagné (29 décembre 2026)
 
 Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de savestate, aucun flag forcé, aucun warp forcé — uniquement les boutons GBA), sur la ROM `build/ct_gba_realgame.gba` issue de `0264b4a` / `e6a9901` :
