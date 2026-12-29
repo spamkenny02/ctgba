@@ -250,7 +250,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
 - **`17/17` lieux chargés en `field_frame_work.0` sans crash ni corruption de palette/tuiles** :
   - Lot 1 : `115` (`0x073`), `118` (`0x076`), `128` (`0x080`, ascenseur 2300 AD), `146` (`0x092`, montagnes/Denadoro), `152` (`0x098`), `155` (`0x09B`, cuisine Guardia Castle 600 AD), `160` (`0x0A0`, grotte/coffres).
   - Lot 2 : `121` (`0x079`, salle à manger Guardia Castle), `130` (`0x082`, escalier rouge), `135` (`0x087`, Zenan Bridge), `138` (`0x08A`, cuisine Guardia Castle 600 AD avec chef), `175` (`0x0AF`), `180` (`0x0B4`, escalier/gargouille Magus Castle), `185` (`0x0B9`), `250` (`0x0FA`, base 2300 AD avec boîte de dialogue ouverte), `290` (`0x122`, grotte), `425` (`0x1A9`, hutte 65M BC avec peaux de tigre).
-- Captures locales conservées sous `build/tests/audit_p*.png` (ignorées par git).
+- Lot 3 (`task-5846`, 29 décembre 2026) : `8` nouveaux lieux distincts chargés sans crash ni corruption sur `31410d2` — `200` (`0x0C8`, coffre scellé violet), `220` (`0x0DC`, usine/grilles 2300 AD), `270` (`0x10E`, Millennial Fair), `310` (`0x136`, Black Omen/Zeal), `340` (`0x154`, Ocean Palace / 2 statues Nu dorées), `360` (`0x168`, bibliothèque de Zeal), `380` (`0x17C`, grotte/lianes), `450` (`0x1C2`, Ocean Palace). (`240` et `400` restent sur `s_last_place=1`.) **Total : `25` lieux multi-époques vérifiés visuellement.**
+- `SCENE_TITLE` (`task-5843`) : `scene_number=2`, `scene_light=15`, `scene_title_shows=1` confirmés sur `diag_scene_title.gba` (pendule doré 8bpp décalé à droite, centrage `scroll_x` `240×160` à intégrer).
 
 ### Diagnostic Battle Tech & Item (`build/diag_btl_tech.gba`, 29 décembre 2026)
 
