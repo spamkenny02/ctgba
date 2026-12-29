@@ -721,6 +721,15 @@ void picture_send(void)
                     }
                 }
             }
+            /* Fill the empty 0x0000 era-box hole on BG2 (r=17..18, c=4..12)
+             * with the surrounding blank tile 0x0100 instead of showing black. */
+            for (u32 r = 16u; r < 20u; r++) {
+                for (u32 c = 0u; c < 16u; c++) {
+                    if (se_mem[22u][r * 32u + c] == 0u) {
+                        se_mem[22u][r * 32u + c] = 0x0100u;
+                    }
+                }
+            }
         }
     }
     if (picture.sprite_tiles == &battle_sprite_tiles) {

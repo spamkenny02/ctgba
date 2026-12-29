@@ -231,7 +231,8 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
 
 - Fixture locale `build/diag_scene_title.gba` (diagnostic forcé, non versionnée) : entre bien en `SceneFrameWork` (`frame_work.1`) à `f=1200..1800`.
 - Capture inspectée `build/tests/diag_scene_title_f1200.png` (`non-black=1431`, identique à `f=1800`) : le **pendule doré natif 8bpp** s'affiche nettement, mais décalé à droite (`x ≈ 190 px`) faute de centrage `scroll_x` GBA `240×160`.
-- Note `MENU_SAVE` (`sram_05_load_occupied.png`) : les 3 slots sont propres ; seule la boîte d'ère en bas à gauche (`row 17..18, col 4..12`, `ERA_ROW=17, ERA_ROWS=2` de `save_screen.c`) reste un rectangle noir.
+- **Boîte d'ère `MENU_SAVE`** (`sram_05_load_occupied.png`, `row 17..18, col 4..12`) : **corrigée** dans [src/gba_picture.c](file:///D:/CT/native/gba/src/gba_picture.c) en remplissant le trou `0x0000` de `BG2` (`r=16..19, c=0..15`) par `0x0100`. `sram_05_load_occupied.png` (`non-black=12720`) est désormais **100 % propre** : fond bleu nuit uniforme, 3 cadres gris continus, `1` `The Millennial Fair`, `2` `No data`, `3` `No data` sans aucun artefact.
+- **Build & suites après fix** (`task-5826`) : `build/ct_gba_realgame.gba` **`16,800,332 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 1,820 B` libres, `stack 5,544 B` libres) ; `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1,824 B`).
 
 ### Vérifications autonomes (`08fba9d`, 29 décembre 2026)
 
