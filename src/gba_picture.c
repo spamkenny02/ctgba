@@ -761,8 +761,35 @@ void picture_send(void)
             }
             for (u32 bank = 0; bank < 2u; bank++) {
                 for (u32 c = 0; c < 4u; c++) {
-                    gba_video_set_bg_palette((14u + bank) * 16u + c + 1u,
-                                             picture.colours[(2u + bank) * 4u + c]);
+                    u16 col = picture.colours[(2u + bank) * 4u + c];
+                    /* Give Battle windows the classic Chrono Trigger deep-blue backdrop
+                     * instead of harsh pure black when the native slot is 0. */
+                    if (c == 0u && col == 0u) {
+                        col = RGB15(2, 3, 14);
+                    }
+                    gba_video_set_bg_palette((14u + bank) * 16u + c + 1u, col);
+                }
+            }
+            /* Subtle white/blue divider bar separating the BG2 HUD from the arena
+             * (tile 371 in CBB 2, clear of both font 0..255 and SBB 22 at 384). */
+            {
+                volatile u16 *dst = (volatile u16 *)&tile_mem[2][371u];
+                u16 top_edge = (u16)(battle_screen.windows_low ? 0u : 1u);
+                for (u32 r = 0u; r < 8u; r++) {
+                    u16 pix = 0u;
+                    if (top_edge) {
+                        if (r == 0u || r == 1u) { pix = 0x4444u; }
+                        else if (r == 2u) { pix = 0x1111u; }
+                    } else {
+                        if (r == 6u || r == 7u) { pix = 0x4444u; }
+                        else if (r == 5u) { pix = 0x1111u; }
+                    }
+                    dst[r * 2u + 0u] = pix;
+                    dst[r * 2u + 1u] = pix;
+                }
+                u32 edge_row = battle_screen.windows_low ? (top - 1u) : (top + 6u);
+                for (u32 x = 0u; x < 30u; x++) {
+                    se_mem[22][edge_row * 32u + x] = (u16)(371u | (15u << 12));
                 }
             }
             REG_DISPCNT |= DCNT_BG2;

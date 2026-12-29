@@ -227,6 +227,11 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Panneau `Battle` `BG2` style Chrono Trigger (`src/gba_picture.c`, 29 décembre 2026)
+
+- Remplacé le fond noir pur (`colour 0`) des banques de texte `Battle` (`14`/`15`) par le **bleu nuit Chrono Trigger `RGB15(2, 3, 14)`** et ajouté un liseré de séparation net (tuile `371` dans `CBB 2`, `0 B` d'EWRAM) entre le HUD `BG2` et l'arène.
+- **Validation** (`task-6120`) : `build/ct_gba_realgame.gba` **`16,792,588 B`** (`0xB2=0x96`, `0xBD=0xF0`, `EWRAM 10,972 B` libres, `stack 5,544 B` libres) ; `test_realgame.py` **`[ALL PASS]`** ; `test_battle_transition.py` **`[PASS]`** (`battle_live_ready.png` & `battle_live_enemy_defeated.png`, `non-black = 9255 → 12568`).
+
 ### Correctif écran titre & pendule affine (`src/gba_title_screen.c`, 29 décembre 2026)
 
 - **Double bug corrigé** : `CBB 1` (`0x06004000`) restait vide (`0` octet non nul après `dma3_cpy` sur buffer pile) et le cadrage `tex_py = -28` poussait la boule du pendule (`y=144..215`) hors écran GBA (`160 px`).
