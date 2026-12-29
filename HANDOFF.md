@@ -88,8 +88,8 @@ python tools/test_realgame.py
   - Build principal `16 798 636 B` (`16,02 Mo / 32,00 Mo`), header `0xB2=0x96`, checksum `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` de pile libre).
   - `tools/test_realgame.py` **`[ALL PASS]`** (hash maison inchangé `50dc7a1047`).
   - `tools/test_leene_progress.py --north-gate` **`[PASS]`** : **Marle apparaît naturellement devant la cloche de Leene** (`leene_progress_north_gate.png`, `marle_natural_VISIBLE.png`, `story[0x54]=0x80`, `ds=1`, `on=1`).
-  - **Cinématique de choc naturelle validée** : collision à `y=211` → `ctrl=0`, Crono et Marle à terre (`marle_dlg_01.png` : `GIRL: Hey!!`), Marle se relève (`marle_dlg_02.png` : `GIRL: Ouch, t`), fin de scène (`story[0x54]` passe `0x80 → 0x00 → 0x50`, `ctrl=1` rendu, `marle_after_bump_free.png`).
-- **Reste à faire** : poursuivre juste après `marle_after_bump_free.png` (se relever, ramasser le pendentif, recruter Marle → Téléporteur → Portail → combat naturel à Truce Canyon) et vérifier les autres flags initiaux de `Place 0` (`56 00 ...`).
+  - **Cinématique de choc naturelle validée** : collision à `y=211` → `ctrl=0`, Crono et Marle à terre (`marle_dlg_01.png` : `GIRL: Hey!!`), Marle se relève (`marle_dlg_02.png` : `GIRL: Ouch, t`), fin de scène (`story[0x54]` passe `0x80 → 0x00 → 0x50`, `ctrl=1` rendu, `marle_after_bump_free.png`). Après les `720` frames d'étourdissement (`0x04D6` : `AD F0 ×3`), Crono se relève, le pendentif brille en haut à droite (`marle_after_standup_move.png`), et parler à Marle lance **`GIRL: Oh, no! Don't tell me I`** (`marle_recruit_dlg.png`, `story[0x55]` `0x00 → 0x04`).
+- **Reste à faire** : poursuivre juste après `marle_recruit_dlg.png` (ramasser le pendentif, nommer/recruter Marle → Téléporteur → Portail → combat naturel à Truce Canyon) et vérifier les autres flags initiaux de `Place 0` (`56 00 ...`).
 
 ### Onde HBlank `SCENE_WARP` et exploration `Place 439` après `11b099f`
 
