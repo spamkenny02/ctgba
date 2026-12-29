@@ -130,6 +130,7 @@ Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au
   - `python tools/test_realgame.py` → **`[ALL PASS]`** (`reg_02_house.png` hash inchangé `074bb95ee5`).
   - `python tools/test_leene_progress.py --north-gate` → **`[PASS]`**.
   - Diagnostic `Place 8` (supprimé) : **`diag_p8_portal_FIXED.png`** — les téléporteurs, Lucca, Crono et les arbres sont rendus exactement comme sur SNES, sans cercle bleu prématuré.
+  - Vérifications complémentaires sur `eb3aa8a` : `test_sram_roundtrip.py` **`[PASS]`**, `Place 113` (`diag_p113_eb3aa8a.png`, pixel-perfect, `obj[9/10]` à `prio=(0,0)`), `SCENE_WARP` (`diag_warp_wave.gba`) `f=1200 hb=1 → f=3000 hb=0 → f=3600 NULL(Field) hb=0`.
 
 ### Rechargement VRAM `World` à la fermeture de `MENU_MAIN` (29 décembre 2026)
 
