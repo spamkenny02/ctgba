@@ -137,10 +137,10 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
-Défauts visuels secondaires observés à corriger ensuite (non bloquants pour la progression) :
-- `marle_naming_screen.png` affiche le portrait d'Ayla (tuiles + palette) au lieu de celui de Marle sur l'écran `MENU_NAMING` de Marle (`MenuFaceShow` dans `native/ct/src/menu/name_entry.c` utilise `member_row`).
-- `Place 8` et `Place 113` affichent le cercle bleu du portail temporel de façon prématurée/persistante en haut de l'écran avant son ouverture scriptée.
-- `place8_lucca_talk.png` : la première ligne d'une boîte de dialogue de 4 lignes dans `Place 8` est légèrement rognée en haut.
+Points visuels vérifiés après la progression naturelle (29 décembre 2026) :
+- `marle_naming_screen.png` : **NON un bug**. Vérification directe de `menu_face_tiles`/`menu_face_colours` (`build/tests/all_8_menu_faces.png` + `menu_pictures.py`) : `member_row=1`, `BANK=0xFF0000`, `face[1]` provient directement des octets bruts consécutifs de `Chrono Trigger (USA).sfc` (portrait officiel de Marle, `face[5]` étant Ayla).
+- `place8_lucca_talk.png` : **NON un bug**. `BG2` (`rows 1..10`) contient intégralement les 4 lignes non rognées ; la 1re ligne était simplement en cours d'animation de scroll natif lors de la capture.
+- `Place 8` / `Place 113` : le cercle bleu du portail temporel (`OAM[28..39]`, `pal 7/8`, `prio=1`) s'affiche de façon prématurée/persistante en haut de l'écran avant sa séquence scriptée (défaut visuel mineur non bloquant).
 - `battle_NATURAL_MENU.png` : texte `Att. mp` hérité littéralement de `s_battle_window_text[1]` côté moteur natif (`native/ct`).
 
 ### Scène Future, scripts communs et état courant après ff96df1

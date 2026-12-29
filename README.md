@@ -85,7 +85,7 @@ Parcours complet validé **100 % naturellement** (boutons GBA uniquement, aucun 
 * `Place 8` (Telepod Exhibit) : démo téléportation de Crono → disparition de Marle dans le Portail Temporel → pendentif → saut dans le Portail Temporel
 * Arrivée en **`600 AD` (`Place 0x71`, Truce Canyon)** → déclenchement naturel de **`BattleGfxFrameWork`** contre **`3 × Blue Imp`** → victoire (`HPs [70, 0, 0, 13, 13, 13] → [57, 0, 0, 0, 0, 0]`) → retour naturel **`FieldFrameWork`** (`Place 0x71`)
 
-Défauts visuels secondaires restants à corriger : portrait d'Ayla sur l'écran de nommage de Marle, rendu prématuré/persistant du cercle du portail temporel (`Place 8`/`113`), rognage haut de la 1re ligne d'un dialogue 4 lignes dans `Place 8`.
+Défaut visuel secondaire restant (non bloquant) : affichage prématuré/persistant du cercle du portail temporel (`OAM[28..39]`) en haut de `Place 8`/`113`. Le portrait de Marle sur `MENU_NAMING` (`face[1]` brut depuis `0xFF0000`) et le texte `BG2` de `Place 8` (`rows 1..10`) ont été vérifiés conformes.
 
 ## Prochaine étape pour la ROM 100 % native
 * Remplacer l'entrypoint `GameMain_GBA` par le vrai `GameMain` (`field/main_loop.c`) en implémentant le flush VRAM/OAM complet dans `src/gba_picture.c`.
