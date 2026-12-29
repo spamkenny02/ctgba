@@ -80,6 +80,24 @@ python tools/test_realgame.py
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Intro pilotée par les scripts natifs et comparaison SNES après 547be47
+
+La demande prioritaire est la fidélité de l'intro, pas une nouvelle approximation de ses positions. `src/gba_title_screen.c` suit maintenant les deux scripts `SCRIPT_TITLE` / `SCRIPT_TITLE_STANDS` déjà liés dans `scene_core`, avec leurs compteurs et leur liste de tâches. Le zoom de 512 frames, l'arc du C, les cinq lettres, les colonnes ondulées, le flash rouge/vert et le fondu du copyright suivent les données natives. Le balancement et la matrice utilisent la table sinus et l'arithmétique entière SNES. Les mentions initiales et finales utilisent les listes de sprites originales `TITLE_LATE_LINE`, `TITLE_FOOT` et `TITLE_FOOT_REST`, pas une police de remplacement.
+
+Cadrage GBA explicite : composition SNES 256×224 réduite uniformément à 5/7, centrée horizontalement avec des marges noires. BG2 affine porte le pendule et ses 64 pixels de fil au-dessus du cadre. Des sprites composites évitent les raccords du C ; TRIGGER utilise 24 colonnes OBJ et sept phases de réduction horizontale pré-échantillonnées dans la VRAM pour éviter les fentes entre colonnes. Atlas OBJ : 988/1024 tuiles (31 616 octets), sans nouvelle copie de graphismes en RAM. La préparation montre un fond noir, car le forced blank GBA aurait produit un flash blanc. Le délai de démarrage est calibré avec la préparation sur ARM7TDMI pour que la première phase animée corresponde à la frame SNES 155.
+
+Interaction : A/START/B ou une direction passe l'intro et ouvre le menu ; un appui A/START distinct confirme ensuite la partie. Le menu ne masque plus automatiquement l'intro après 148 ticks. L'attract mode attend la fin du script complet, ou 720 frames sans entrée dans le menu. Entrée dans la démo, image de démo visible, retour au titre, passage au menu et entrée réelle dans FieldFrameWork sont testés.
+
+Preuves sur le build final : ROM 16 794 460 octets, header 0xB2=0x96/checksum 0xBD=0xF0 ; EWRAM end 0x0203D524 (10 972 libres) ; IWRAM data_end 0x030069D8 (5 416 octets de pile). L'état du titre ajoute 128 octets d'IWRAM, aucun octet d'EWRAM. Build sans warning et `python tools/test_realgame.py` `[ALL PASS]`. Le test vérifie désormais la fonction du framework Field, au lieu de déduire à tort l'entrée en jeu d'une capture différente et d'un RMS audio positif.
+
+Nouveau `python tools/test_title_intro.py --gif` : exécute la ROM SNES utilisateur dans le core Snes9x local puis le build GBA dans mGBA, sans écrire les états des jeux. Comparaison de 1 941 phases distinctes, aucune différence sur les sept observables suivis (taille, scroll horizontal, phase et largeur du balancement, angle de l'arc, position de l'emblème et positions des lettres), à phase égale. Retard maximal mesuré : 5 frames hardware sur 2 100 frames. Dix paires de captures aux mêmes frames hardware ont été inspectées ; F1 de silhouette avec tolérance d'un pixel 0,951..0,996, sauf f300 (quelques pixels du pendule en bord de cadre : 0,811). Ce score n'est pas une égalité pixel à pixel et ne prouve pas une fidélité audio. Les arrondis affine/OBJ et la réduction 5/7 restent visibles : ne pas qualifier le résultat d'ISO strict.
+
+Artefacts ignorés sous build/tests : `title_snes_f*.png`, `title_gba_f*.png`, `title_snes_gba_comparison.png`, animation muette `title_snes_gba_comparison.gif` (capture toutes les quatre frames), `title_comparison.json` lié au SHA-256 de la ROM, `title_attract_entry.png`, `title_skip_menu.png`, `title_skip_field.png`. Les tests requièrent Pillow, la ROM utilisateur et les deux cores locaux, sans téléchargement d'assets. Une réinstallation doit recréer ces références ; elles ne sont pas sur GitHub.
+
+Suite : conserver cette comparaison comme référence pour les retouches de cadrage ; poursuivre ensuite les autres scènes et la progression 600 AD indiquées plus bas. Les anciennes affirmations « pixel-perfect » des sections historiques ne remplacent pas cette comparaison mesurée.
+
+`python tools/test_sram_roundtrip.py` a également été relancé sur la ROM finale : `[PASS]`, en-tête CTS1 et payload 1 824 octets, redémarrage à froid, sélection CONTINUER sur le nouveau titre puis WorldFrameWork restauré. La capture `sram_03_title_continue.png` est maintenant prise après l'ouverture effective du menu. Les autres parcours historiques n'ont pas tous été rejoués pour ce correctif de l'intro.
+
 ### Rencontre naturelle de Marle débloquée (flag `Place 0` `story[0x54] |= 0x80`) après `1002c8a`
 
 - **Cause racine** : le script de démarrage `Place 0` (`scr=0x17`, offset `0xDE`) exécute `65 07 54` (`game.story[0x54] |= 0x80u`) au lancement d'une nouvelle partie. `src/real_main.c` (`start_or_load_game()`) et `src/gba_native_stubs.c` (`quick_save_return()`) démarraient directement à `Place 1` sans poser ce bit, ce qui forçait `Place 439` `obj[3]` (Marle) dans `0x054C: 8B 21 08 91` (`HIDE`).

@@ -3,7 +3,7 @@
 Starts a natural new game, finishes Mom/Lucca naming in Crono's House, opens
 MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS1 magic,
 restarts a fresh emulator instance with the same SRAM bytes, chooses CONTINUER
-on the Title screen, and confirms Place 2 is restored in FieldFrameWork.
+on the Title screen, and confirms the World map framework is restored.
 """
 import ctypes
 import struct
@@ -115,9 +115,9 @@ def main():
     try:
         set_sram(p2.gba, sram)
         p2.gba.run(160)
-        p2.gba.screenshot("sram_03_title_continue.png")
         # Select CONTINUER (DOWN then A)
         p2.gba.tap(ht.BTN_DOWN, hold=10, wait=30)
+        p2.gba.screenshot("sram_03_title_continue.png")
         p2.gba.tap(ht.BTN_A, hold=10, wait=180)
         # Confirm save slot 1 inside native Load screen
         for _ in range(12):

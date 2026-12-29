@@ -79,7 +79,8 @@ def main() -> None:
     check_header(ROM)
     check_ram_bounds(ELF)
 
-    gba = ht.HeadlessGBA(str(ROM))
+    probe = GbaProbe()
+    gba = probe.gba
     try:
         # 1. Fast boot to Mode 1 title screen and inspect critical data bindings.
         gba.run(210)
@@ -88,11 +89,20 @@ def main() -> None:
         p_title = OUT / "reg_01_title.png"
         gba.screenshot(str(p_title))
         assert title_rms > 100.0, f"Title audio too quiet: {title_rms}"
-        print(f"[PASS] Title Mode 1 ready at f=210, RMS={title_rms:.1f}")
+        assert struct.unpack_from("<H", probe.snapshot(), 0x400)[0] & 7 == 1
+        print(f"[PASS] Title Mode 1 intro active at f=210, RMS={title_rms:.1f}")
 
-        # 2. Transition A -> real FieldRunPlace()
+        # 2. A skips the intro to the menu; a separate press accepts New Game.
+        gba.tap(8, hold=6, wait=20)
+        gba.screenshot(str(OUT / "reg_01b_title_menu.png"))
+        assert probe.read_u32(probe.syms["s_cur_framework"]) == 0, "Skip unexpectedly entered gameplay"
         gba.tap(8, hold=6, wait=20)
         gba.run(500)
+        raw = probe.snapshot()
+        framework = probe.read_u32(probe.syms["s_cur_framework"], raw)
+        assert framework >= 0x08000000, "Field framework not installed"
+        run = struct.unpack_from("<I", gba.rom_data, framework - 0x08000000)[0] & ~1
+        assert probe.addr_to_sym.get(run) == "FieldFrameWork", "New Game did not enter FieldFrameWork"
         game_rms = gba.audio_rms()
         p_house = OUT / "reg_02_house.png"
         gba.screenshot(str(p_house))
@@ -109,7 +119,7 @@ def main() -> None:
         assert h2 != h1, "Dialogue did not advance after pressing A!"
         print(f"[PASS] Dialogue advanced via A ({h1} -> {h2})")
     finally:
-        gba.close()
+        probe.close()
     print("[ALL PASS] ct_gba_realgame.gba regression suite OK")
 
 
