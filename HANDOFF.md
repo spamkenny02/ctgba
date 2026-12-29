@@ -121,6 +121,15 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Rechargement VRAM `World` à la fermeture de `MENU_MAIN` (29 décembre 2026)
+
+- **Bug critique trouvé et corrigé** : fermer `MENU_MAIN` (`B`) pour revenir sur `World 1000 AD` laissait les tuiles `menu_tiles` dans `CBB 0` (`world_after_menu_close.png` : décor entièrement corrompu par la police/icônes du menu).
+- **Correctif (`src/gba_picture.c`, `src/real_main.c`)** : ajout de `gba_world_reload_vram()` appelé à la transition `MenuFrameWork → WorldFrameWork`, rechargeant `world_tile_blocks`, `world_sprite_blocks` et `WorldLoadParty()` (**`+152 B` text**, **`0 B` RAM**).
+- **Preuves** :
+  - ROM : `16 799 100 B` (`16.02 MB / 32.00 MB`), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+  - `python tools/test_realgame.py` → **`[ALL PASS]`**.
+  - `World → L+R MENU_MAIN → B → WorldFrameWork` → **`[PASS]`** (`world_after_menu_close_PERFECT.png` : décor et sprite de Crono restaurés pixel-perfect).
+
 ### Suppression des artefacts VRAM de `MENU_SAVE` (29 décembre 2026)
 
 - Cause racine vérifiée dans `task-5162` : `BG2` (`SBB 22`, `menu_front_tiles`) référençait les indices `0x1C0..0x27F` (`FRONT_CHAPTERS[0..2]` = `448..639`), qui pointent directement dans les tilemaps **`se_mem[22..24]`** de la GBA (affichées sous forme de barres verticales dans les slots vides 2 et 3).

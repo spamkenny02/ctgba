@@ -354,7 +354,11 @@ int main(void)
                 gba_video_set_scroll(2, 0, 0);
                 if (cur_fw == WorldFrameWork) {
                     extern void gba_world_stream_reset(void);
+                    extern void gba_world_reload_vram(void);
                     gba_world_stream_reset();
+                    if (last_fw == MenuFrameWork) {
+                        gba_world_reload_vram();
+                    }
                     REG_DISPCNT &= ~DCNT_BG2;
                 } else {
                     REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(1);

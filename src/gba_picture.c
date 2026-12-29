@@ -51,6 +51,7 @@ extern TileSet menu_sprite_tiles;
 extern TileSet world_layer_3_tiles;
 extern TileSet world_wide_clouds_set;
 extern TileSet world_sprite_tiles;
+extern TileSet world_ground_tiles;
 extern TileSet effect_layer_tiles;
 extern TileSet battle_sprite_tiles;
 extern TileSet scene_over_tiles;
@@ -518,6 +519,26 @@ void gba_world_stream_reset(void)
     s_world_last_by[0] = 0xFFFFu;
     s_world_last_by[1] = 0xFFFFu;
     s_world_last_num = 0xFFu;
+}
+
+void gba_world_reload_vram(void)
+{
+    if (world_records == NULL) { return; }
+    const WorldRecord *record = &world_records[world_map.number];
+    for (unsigned part = 0; part < WORLD_TILE_PARTS; part++) {
+        if (record->tiles[part] != 0xFFu) {
+            WorldPutBlock(&world_ground_tiles, WORLD_PART_TILES * part, &world_tile_blocks,
+                          record->tiles[part], WORLD_PART_TILES);
+        }
+    }
+    for (unsigned part = 0; part < WORLD_SPRITE_PARTS; part++) {
+        if (record->sprites[part] != 0xFFu) {
+            WorldPutBlock(&world_sprite_tiles, WORLD_PART_TILES * part, &world_sprite_blocks,
+                          record->sprites[part], WORLD_PART_TILES);
+        }
+    }
+    extern void WorldLoadParty(void);
+    WorldLoadParty();
 }
 
 void gba_world_stream_layers(void)
