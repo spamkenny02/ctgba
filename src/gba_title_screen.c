@@ -174,6 +174,9 @@ static void update_title_anim(u16 tick, bool show_menu, bool has_save, u8 cursor
 
 bool gba_run_title_screen(void)
 {
+    extern bool gba_save_exists(void);
+    extern void gba_run_title_demo(void);
+restart_title:
     hide_all_oam();
     REG_DISPCNT = DCNT_MODE1 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ | DCNT_OBJ_1D;
     REG_BG0CNT  = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_32x32 | BG_PRIO(1);
@@ -200,13 +203,22 @@ bool gba_run_title_screen(void)
     gba_music_play(TITLE_MUSIC_ID);
 
     u16 tick = 0;
+    u16 idle_ticks = 0;
     bool show_menu = false;
-    extern bool gba_save_exists(void);
     bool has_save = gba_save_exists();
     u8 cursor = 0;
     for (;;) {
         VBlankIntrWait();
         u16 hit = (u16)(gba_input_poll(), gba_input_pressed());
+        if (hit != 0u) {
+            idle_ticks = 0u;
+        } else if (++idle_ticks >= 720u) {
+            /* Launch attract-mode showcase after ~12s idle, then restart title. */
+            gba_ui_clear();
+            hide_all_oam();
+            gba_run_title_demo();
+            goto restart_title;
+        }
         if (tick >= 96u || (hit & (KEY_UP | KEY_DOWN | KEY_B))) {
             show_menu = true;
         }

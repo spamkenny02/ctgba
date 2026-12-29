@@ -1,9 +1,9 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
 État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 792 588 B`** (`16,01 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 793 372 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
 * **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**, **`+9 152 B`** gagnés via `gba_state.c` `24 Ko` + `s_line_scratch[226]`), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
-* **Écran titre Mode 1** : pendule doré affine `BG2` restauré (`vram_copy16`, `scale_q8=435`, oscillation 60 FPS), logo `CHRONO TRIGGER` centré (`+24 px`), menu épuré (`> NOUVELLE PARTIE` / `> CONTINUER` à `row 14`), musique `0x30` (`RMS=337.1`).
+* **Écran titre Mode 1 + Démo** : pendule doré affine `BG2` restauré (`vram_copy16`, `scale_q8=435`, oscillation 60 FPS), logo `CHRONO TRIGGER` centré (`+24 px`), menu épuré (`> NOUVELLE PARTIE` / `> CONTINUER`), musique `0x30` (`RMS=337.1`) et **attract mode** après ~12 s d'inactivité (`5 → 112 → 340 → 10`, retour instantané `A`/`START`/`B`).
 * **Panneau `Battle` `BG2`** : fond bleu nuit Chrono Trigger `RGB15(2, 3, 14)` et liseré de séparation net (tuile `371` dans `CBB 2`, `0 B` d'EWRAM), `battle_live_ready.png` / `battle_live_enemy_defeated.png` vérifiés.
 * **Tests verts** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`), `tools/test_leene_progress.py --north-gate` **`[PASS]`**, `tools/test_battle_transition.py` **`[PASS]`** (fixture relinkée).
 * **Correctifs récents (`189b7b8` → `b1cdb0f`)** :

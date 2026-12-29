@@ -255,6 +255,62 @@ static void sync_native_dialogue_bg2(void)
     s_was_open = true;
 }
 
+void gba_run_title_demo(void)
+{
+    static const u16 k_demo_places[4] = { 5u, 112u, 340u, 10u };
+    extern void gba_music_play(u8 song_id);
+    extern void gba_music_mix_frame(void);
+
+    REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ_1D;
+    REG_BG2CNT  = BG_CBB(2) | BG_SBB(22) | BG_4BPP | BG_REG_32x32 | BG_PRIO(0);
+    gba_ui_init();
+    gba_video_set_scroll(2, 0, 0);
+
+    for (u32 i = 0; i < 4u; i++) {
+        if (!gba_field_load_place(k_demo_places[i], &s_place_cache)) { continue; }
+        bool bg1_front = gba_field_bg1_front();
+        REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 2 : 1);
+        REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
+        for (u16 c = 0; c < 128u; c++) {
+            gba_video_set_bg_palette(c, s_place_cache.palette[c]);
+        }
+        gba_video_set_bg_palette(0u, RGB15(0, 0, 0));
+        if (s_place_cache.music_id != 0xFFu) {
+            gba_music_play(s_place_cache.music_id);
+        }
+        gba_ui_clear();
+        gba_ui_put_str(12, 18, "DEMO");
+
+        s16 max_x = (s_place_cache.width_px > GBA_SCREEN_WIDTH)
+            ? (s16)(s_place_cache.width_px - GBA_SCREEN_WIDTH) : 0;
+        s16 max_y = (s_place_cache.height_px > GBA_SCREEN_HEIGHT)
+            ? (s16)(s_place_cache.height_px - GBA_SCREEN_HEIGHT) : 0;
+        if (max_x > 256) { max_x = 256; }
+        if (max_y > 256) { max_y = 256; }
+
+        for (u16 f = 0; f < 240u; f++) {
+            VBlankIntrWait();
+            u16 hit = (u16)(gba_input_poll(), gba_input_pressed());
+            if (hit & (KEY_A | KEY_START | KEY_B)) {
+                gba_ui_clear();
+                return;
+            }
+            s16 br = 15;
+            if (f < 16u) { br = (s16)f; }
+            else if (f >= 224u) { br = (s16)(239u - f); }
+            gba_video_set_brightness(br);
+
+            s16 cx = (s16)((max_x * (s32)f) / 239);
+            s16 cy = (s16)((max_y * (s32)f) / 239);
+            gba_video_set_scroll(0, cx, cy);
+            gba_video_set_scroll(1, cx, cy);
+            gba_music_mix_frame();
+            gba_video_vblank_flush();
+        }
+    }
+    gba_ui_clear();
+}
+
 static void configure_game_video(void)
 {
     REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ | DCNT_OBJ_1D;
