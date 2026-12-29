@@ -87,6 +87,12 @@ Parcours complet validé **100 % naturellement** (boutons GBA uniquement, aucun 
 
 Défaut visuel secondaire restant (non bloquant) : affichage prématuré/persistant du cercle du portail temporel (`OAM[28..39]`) en haut de `Place 8`/`113`. Le portrait de Marle sur `MENU_NAMING` (`face[1]` brut depuis `0xFF0000`) et le texte `BG2` de `Place 8` (`rows 1..10`) ont été vérifiés conformes.
 
+## Vérifications complémentaires (`8a5e22a` → `f8354ab`)
+* **Priorité dynamique `BG0`/`BG1` (`8a5e22a`)** : `gba_field_bg1_front()` calcule l'ordre des plans à partir des priorités par cellule SNES (`BG0_FRONT = 444`, `BG1_FRONT = 51` sur les 512 cartes, `17` sans tileset). Corrige `Place 112` (Truce Canyon Ouest : échelle, falaises, arbres), `Place 125`, `Place 142/144` et `Place 260`.
+* **Cartes multi-époques vérifiées** : `Place 112`, `114`, `119`, `125`, `129`, `131`, `142`, `144`, `260`, `315`, `405` + sortie `Place 112 → World 600 AD`.
+* **SRAM `CTS1` bout en bout** (`tools/test_sram_roundtrip.py`) : **`[PASS]`** (`game1.sav` `CTS1` `1824 B`, redémarrage à froid → `CONTINUER` → `World 1000 AD` restauré pixel-perfect).
+* **Menus (`f8354ab`)** : les 6 panneaux de `MENU_MAIN` (`Equip`, `Item`, `Tech`, `Settings`, `Order`, `Save`) navigués sans crash ; indices `BG2 >= 384` masqués pour supprimer les barres verticales des slots vides de `MENU_SAVE`.
+
 ## Prochaine étape pour la ROM 100 % native
 * Remplacer l'entrypoint `GameMain_GBA` par le vrai `GameMain` (`field/main_loop.c`) en implémentant le flush VRAM/OAM complet dans `src/gba_picture.c`.
 * Router `world_obj` et `menu_obj`/`scene_obj` via des **overlays `.bss` en EWRAM (`256 KB`)** (un seul mode actif à la fois).
