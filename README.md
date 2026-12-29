@@ -1,7 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
 État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 800 332 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 800 444 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
 * **Mémoire hardware GBA** : `EWRAM end = 0x0203F8E4` (`1 820 B` libres), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
 * **Tests verts** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`), `tools/test_leene_progress.py --north-gate` **`[PASS]`**, `tools/test_battle_transition.py` **`[PASS]`** (fixture relinkée).
 * **Correctifs récents (`189b7b8` → `b1cdb0f`)** :
@@ -9,7 +9,7 @@
   * `eb3aa8a` : priorités `FieldObject` (`upper_priority` / `lower_priority`) corrigent le portail temporel de `Place 8`.
   * `30b0ee3` + correctif HDMA `MENU_SAVE` : remappage `MENU_SAVE` décalé vers `CBB 2` `257..370` (sans écraser la tuile vide `0x100`), pixel `0` transparent, et masquage de la boîte pré-dessinée `"Erase old save? / Yes / No"` (`BG0 col 22..29, row 0..11`) tant que `menu_question_open == false` (`sram_02_save_screen.png` **100 % propre**).
   * `b1cdb0f` : en `Battle`, les combattants/effets (`sp->tile >= BATTLE_COMMON_TILES`) passent en `ATTR2_PRIO(1)` derrière le panneau noir `BG2` (`BG_PRIO(0)`), tandis que la main du curseur reste en priorité `0` devant `BG2`.
-  * Diagnostics forcés documentés (`fc91295`, `48e8955`, `8c44166`) : *Cyclone* (`MP 8 → 6`, `Blue Imp 13 → 0`) et *Tonic* (`0x80bd`) visibles dans les sous-menus `Battle` ; **`35`** lieux Field multi-époques (`1000 AD`, `600 AD`, `2300 AD`, `65M BC`, `12 000 BC`, `Magus Castle` / `Black Omen`) chargés sans crash ni corruption.
+  * Diagnostics forcés documentés (`fc91295`, `48e8955`, `8c44166`, `5687635`) : *Cyclone* (`MP 8 → 6`, `Blue Imp 13 → 0`) et *Tonic* (`0x80bd`) visibles dans les sous-menus `Battle` ; **`48`** lieux Field multi-époques (`1000 AD`, `600 AD`, `2300 AD`, `65M BC`, `12 000 BC`, `Magus Castle` / `Black Omen` / `Blackbird`) chargés sans crash ni corruption.
 
 Rencontre naturelle de **Marle** débloquée dans `Place 439` (`story[0x54] |= 0x80u` de `Place 0` restauré dans `src/real_main.c` et `src/gba_native_stubs.c`). Parcours naturel depuis une nouvelle partie validé jusqu'au choc et à la cinématique complète de la cloche de Leene (`marle_natural_VISIBLE.png`, `marle_dlg_01.png` : `GIRL: Hey!!`, `story[0x54]` `0x80 → 0x00 → 0x50`). ROM `16 798 636 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
 

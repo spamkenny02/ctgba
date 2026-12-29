@@ -24,7 +24,7 @@ static inline u16 cell_to_gba_se(const Cell *c)
                  ((u16)(c->palette & 0x0Fu) << 12));
 }
 
-static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTile *tset)
+static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTile *tset, u32 mt_count)
 {
     memset(out, 0, 4096u * sizeof(u16));
     u32 mt_w = lw < 32u ? lw : 32u;
@@ -32,6 +32,7 @@ static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTi
     for (u32 my = 0; my < mt_h; my++) {
         for (u32 mx = 0; mx < mt_w; mx++) {
             u16 mt = layout_tiles[l_start + my * lw + mx] & 0x01FFu;
+            if (mt >= mt_count) { continue; }
             const MapTile *tile = &tset[mt];
             u16 se[4] = {
                 cell_to_gba_se(&tile->cells[0]),
@@ -106,10 +107,11 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
     /* Build BG1 and BG2 64x64 GBA tilemaps straight into VRAM (16-bit writes). */
     Bytes tset_b = block(&place_tile_sets, rec->tile_set);
     const MapTile *tset = (const MapTile *)tset_b.at;
-    build_layer_64x64((u16 *)se_mem[28], lay->tiles[0], lw, lh, tset);
+    u32 mt_count = tset_b.size / sizeof(MapTile);
+    build_layer_64x64((u16 *)se_mem[28], lay->tiles[0], lw, lh, tset, mt_count);
     u32 lw2 = lay->sizes[1].columns ? lay->sizes[1].columns : lw;
     u32 lh2 = lay->sizes[1].rows    ? lay->sizes[1].rows    : lh;
-    build_layer_64x64((u16 *)se_mem[24], lay->tiles[1], lw2, lh2, tset);
+    build_layer_64x64((u16 *)se_mem[24], lay->tiles[1], lw2, lh2, tset, mt_count);
 
     /* Match SNES Mode 1 layer priority on GBA (which lacks per-tile priority):
      * put BG1 (L2) in front of BG0 (L1) when L2 wins more overlapping cells. */
@@ -120,7 +122,7 @@ bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
         for (u32 x = 0; x < cw; x++) {
             u16 mt0 = layout_tiles[lay->tiles[0] + y * lw + x] & 0x01FFu;
             u16 mt1 = layout_tiles[lay->tiles[1] + y * lw2 + x] & 0x01FFu;
-            if (mt0 == 0u || mt1 == 0u) { continue; }
+            if (mt0 == 0u || mt1 == 0u || mt0 >= mt_count || mt1 >= mt_count) { continue; }
             u8 p0 = tset[mt0].cells[0].priority;
             u8 p1 = tset[mt1].cells[0].priority;
             if (p1 > p0) { l2_over_l1++; }
