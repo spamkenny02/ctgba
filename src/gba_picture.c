@@ -707,6 +707,21 @@ void picture_send(void)
                 }
             }
         }
+        /* Replace empty pal-0 tiles 992..1007 (0x3E0..0x3EF) on BG1 during
+         * MENU_SAVE so occupied slots don't show black patches. */
+        if (menu_screen == 6u) {
+            for (u32 r = 0u; r < 20u; r++) {
+                for (u32 c = 0u; c < 30u; c++) {
+                    u16 e = se_mem[24u][r * 32u + c];
+                    u16 tid = (u16)(e & 0x03FFu);
+                    if (tid >= 992u && tid < 1008u && (e >> 12) == 0u) {
+                        se_mem[24u][r * 32u + c] = (c >= 22u && c <= 25u && r >= 2u && r <= 12u)
+                            ? se_mem[24u][r * 32u + 21u]
+                            : 0u;
+                    }
+                }
+            }
+        }
     }
     if (picture.sprite_tiles == &battle_sprite_tiles) {
         /* Battle menus, damage digits and status marks own palettes 8 onward.
