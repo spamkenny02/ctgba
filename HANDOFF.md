@@ -129,6 +129,7 @@ Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au
   - ROM : `16 799 100 B` (`16.02 MB / 32.00 MB`), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
   - `python tools/test_realgame.py` → **`[ALL PASS]`**.
   - `World → L+R MENU_MAIN → B → WorldFrameWork` → **`[PASS]`** (`world_after_menu_close_PERFECT.png` : décor et sprite de Crono restaurés pixel-perfect).
+  - Transitions croisées sur `189b7b8` → **`3/3 [PASS]`** : `House → MENU_MAIN → B → FieldFrameWork` (`trans_house_after_menu.png`), `World → MENU_MAIN (Settings) → B → WorldFrameWork` (`trans_world_after_settings_close.png`), `World (post-menu) → Place 5` (`trans_world_menu_then_place5.png`) — zéro fuite VRAM ou palette.
 
 ### Suppression des artefacts VRAM de `MENU_SAVE` (29 décembre 2026)
 
