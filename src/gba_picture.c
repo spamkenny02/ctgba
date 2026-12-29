@@ -27,10 +27,11 @@
 Picture picture;
 
 static s32 s_line_buf[SCREEN_LINES];
-/* Share unused desktop HDMA/line-window scratch buffers in IWRAM (-8 KB EWRAM). */
+/* Share unused desktop HDMA/line-window scratch buffers in EWRAM (-8 KB).
+ * Window producers are bounded to 0..223 (224 sentinel) via gba_window_bounds.h. */
 static union {
-    WindowEdge win_edges[2][256];
-    WindowRow  win_rows[2][256];
+    WindowEdge win_edges[2][226];
+    WindowRow  win_rows[2][226];
     GroundEdge ground_edges[256];
 } s_line_scratch;
 

@@ -227,6 +227,15 @@ Progression **100 % naturelle** depuis une nouvelle partie (aucune édition de s
    - Combats au tour par tour avec `BTN_A` (`hold=30`) : défaite du 1er Blue Imp (`[65, 0, 0, 0, 13, 13]`), du 2e (`[61, 0, 0, 0, 0, 13]`), puis du 3e (`[57, 0, 0, 0, 0, 0]`).
    - Retour naturel sur **`FieldFrameWork`**, `Place 113` (`0x71`), Crono debout dans Truce Canyon à `57/70 HP` (`battle_NATURAL_VICTORY_CONFIRMED.png`).
 
+### Optimisation mémoire EWRAM (`+9 152 B` libres, 29 décembre 2026)
+
+- [src/gba_state.c](file:///D:/CT/native/gba/src/gba_state.c) : `GBA_ARENA_BYTES` ramené de `32 Ko` à `24 Ko` (`btlgfx_screen_state` consomme `15 232 B` au pic, laissant **`9 344 B`** de marge interne). `gba_state` ajouté dans [build_realgame.ps1](file:///D:/CT/native/gba/build_realgame.ps1) pour une build reproductible.
+- [src/gba_picture.c](file:///D:/CT/native/gba/src/gba_picture.c) : `s_line_scratch` (`win_edges`/`win_rows`) réduit de `256` à `226` lignes (`gba_window_bounds.h` borne à `0..223` + sentinelle `224`).
+- **Résultats vérifiés** (`task-6015`, `task-6016`) :
+  - ROM : **`16,792,252 B`** (`16.01 MB / 32.00 MB`, **`-8,192 B`**), `0xB2=0x96`, `0xBD=0xF0`.
+  - **`EWRAM end = 0x0203D524` (`10,972 B` libres vs `1,820 B` avant, `×6` de marge)** ; `IWRAM data_end = 0x03006958` (`5,544 B` pile libres).
+  - `test_realgame.py` **`[ALL PASS]`**, `test_sram_roundtrip.py` **`[PASS]`**, `test_leene_progress.py --north-gate` **`[PASS]`**, `test_battle_transition.py` **`[PASS]`** (relinké avec le nouvel `gba_state.o` + `gba_picture.o`).
+
 ### Vérification `SCENE_TITLE` (`build/diag_scene_title.gba`, 29 décembre 2026)
 
 - Fixture locale `build/diag_scene_title.gba` (diagnostic forcé, non versionnée) : entre bien en `SceneFrameWork` (`frame_work.1`) à `f=1200..1800`.

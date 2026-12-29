@@ -1,8 +1,8 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
 État actuel vérifié (29 décembre 2026, `main` après `b1cdb0f`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 800 444 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
-* **Mémoire hardware GBA** : `EWRAM end = 0x0203F8E4` (`1 820 B` libres), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 792 252 B`** (`16,01 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**, **`+9 152 B`** gagnés via `gba_state.c` `24 Ko` + `s_line_scratch[226]`), `IWRAM data_end = 0x03006958` (**`5 544 B` de pile libre**).
 * **Tests verts** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`), `tools/test_leene_progress.py --north-gate` **`[PASS]`**, `tools/test_battle_transition.py` **`[PASS]`** (fixture relinkée).
 * **Correctifs récents (`189b7b8` → `b1cdb0f`)** :
   * `189b7b8` : `gba_world_reload_vram()` restaure les tiles/sprites World au retour de `MENU_MAIN → B → World`.
