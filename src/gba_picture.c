@@ -233,8 +233,9 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
     }
     if (set == &menu_front_tiles || set == &world_layer_3_tiles ||
         set == &effect_layer_tiles || set == &scene_over_tiles) {
-        /* 2bpp layer-3 tiles live in CBB 2 (BG2) without overwriting CBB 0 ground/menu tiles. */
-        for (u32 i = 0; i < count && (first + i) < 512u; i++) {
+        /* 2bpp layer-3 tiles live in CBB 2 (BG2). SBB 22 (BG2 map) starts at
+         * tile index 384 (0x180), so never write at or past 384 into it. */
+        for (u32 i = 0; i < count && (first + i) < 384u; i++) {
             write_tile_vram_4bpp(2u, first + i, &tiles[i]);
         }
         set->version++;
@@ -334,7 +335,9 @@ void map_put(TileMap *map, u32 x, u32 y, Cell cell)
     }
     u32 sbb = tilemap_sbb(map);
     if (sbb != 0u) {
-        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile : picture.layer[LAYER_2].first_tile;
+        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile :
+                 (sbb == 22u) ? picture.layer[LAYER_3].first_tile :
+                                picture.layer[LAYER_2].first_tile;
         write_cell_vram(sbb, x, y, &cell, ft);
     }
     map->version++;
@@ -356,7 +359,9 @@ void map_fill(TileMap *map, u32 x, u32 y, u32 width, u32 height, Cell cell)
     if (map == NULL) { return; }
     u32 sbb = tilemap_sbb(map);
     if (sbb != 0u) {
-        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile : picture.layer[LAYER_2].first_tile;
+        u16 ft = (sbb == 28u) ? picture.layer[LAYER_1].first_tile :
+                 (sbb == 22u) ? picture.layer[LAYER_3].first_tile :
+                                picture.layer[LAYER_2].first_tile;
         for (u32 dy = 0; dy < height; dy++) {
             for (u32 dx = 0; dx < width; dx++) {
                 write_cell_vram(sbb, x + dx, y + dy, &cell, ft);

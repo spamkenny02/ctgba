@@ -121,6 +121,21 @@ Preuves — build principal 16 797 100 octets, header 0x96/checksum 0xF0, EWRAM 
 
 Reprendre ensuite la rencontre avec Marle et la progression de la fête jusqu'au téléporteur, puis le portail et le déclenchement naturel du combat à Truce Canyon. Warp reste sans shear graphique et SceneTitle reste à adapter.
 
+### Protection `SBB 22` / `CBB 2` et cartes `2300 AD` / `65M BC` / `12k BC` (29 décembre 2026)
+
+1. **Correctif `src/gba_picture.c`** :
+   - Les tuiles 2bpp `menu_front_tiles` / `world_layer_3_tiles` / `effect_layer_tiles` / `scene_over_tiles` étaient copiées dans `CBB 2` jusqu'à `< 512`, alors que la tilemap `BG2` (`SBB 22`) commence à l'indice de tuile **`384` (`0x180`)**. Borne abaissée à **`< 384u`** pour éliminer tout risque d'écrasement de `se_mem[22]`.
+   - `map_put` et `map_fill` utilisent désormais `picture.layer[LAYER_3].first_tile` (au lieu de `LAYER_2`) lorsque `sbb == 22u`.
+   - Build principal : `16 798 924 B` (`+8 B` text, **`0 B` RAM**), header `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` pile libres).
+   - `python tools/test_realgame.py` → **`[ALL PASS]`**.
+   - `python tools/test_sram_roundtrip.py` → **`[PASS]`** (`game1.sav` `CTS1` `1824 B`, `sram_04_restored_world.png` pixel-perfect).
+   - `python tools/test_leene_progress.py --north-gate` → **`[PASS]`**.
+   - Note : les barres verticales des emplacements vides 2/3 de `sram_02_save_screen.png` proviennent en fait de **`BG1` (`se_mem[24]`, tuiles `0x304..0x3A1`)**, non de `BG2` ; à vérifier sur `menu_tiles` au prochain jalon.
+2. **Cartes des autres époques vérifiées visuellement** (fixtures temporaires supprimées) :
+   - `Place 260` (`bg1_front=1`, neige/falaise) : `diag_p260.png` — conforme.
+   - `Place 315` (`bg1_front=0`, ruines/palais) : `diag_p315.png` — conforme.
+   - `Place 405` (`bg1_front=0`, Black Omen / Zeal) : `diag_p405.png` — conforme.
+
 ### Validation SRAM `CTS1` bout en bout sur `8a5e22a` (29 décembre 2026)
 
 Nouveau test automatisé reproductible `tools/test_sram_roundtrip.py` (`Title → Maison Place 1 → nommage Lucca → sortie World 1000 AD → accord L+R → MENU_MAIN → icône Save (5× RIGHT) → game1.sav → redémarrage à froid → CONTINUER`) :
