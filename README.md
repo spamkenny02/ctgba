@@ -1,5 +1,7 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
+Rencontre naturelle de **Marle** débloquée dans `Place 439` (`story[0x54] |= 0x80u` de `Place 0` restauré dans `src/real_main.c` et `src/gba_native_stubs.c`). Parcours naturel depuis une nouvelle partie validé jusqu'au choc et à la cinématique complète de la cloche de Leene (`marle_natural_VISIBLE.png`, `marle_dlg_01.png` : `GIRL: Hey!!`, `story[0x54]` `0x80 → 0x00 → 0x50`). ROM `16 798 636 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
+
 Onde `SCENE_WARP` hardware (`II_HBLANK`) implémentée dans `src/gba_scene_compact.c` / `src/real_main.c` (`0 B` d'EWRAM supplémentaire, `BG0`/`BG1` en contre-phase pilotés par `scene_moving.warp.slope`, désactivée hors Warp). Captures live vérifiées sur diagnostic forcé (`diag_warp_wave_f1200.png`, `diag_warp_wave_f1800.png`). ROM `16 798 604 B`, `EWRAM 1 820 B` libres, pile IWRAM `5 544 B` libres, `tools/test_realgame.py` `[ALL PASS]`.
 
 Escalier nord de Leene Square débloqué — la table des bordures GBA utilisait 512 octets pour une API native de 512 mots 16 bits, provoquant des lectures hors limites dans les lieux supérieurs à 255. Table typée via le header natif, constante en ROM, et contrôle des 512 entrées ajouté à la régression. Passage naturel Place 5 → Place 439 puis marche au-delà du blocage observés. Reproduction : `python tools/test_leene_progress.py --north-gate`. ROM 16 798 108 octets, EWRAM libre 1 820 octets, pile libre 5 648 octets, `[ALL PASS]`. La progression vers Marle reste à poursuivre.

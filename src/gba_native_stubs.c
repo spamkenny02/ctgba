@@ -54,6 +54,9 @@ void quick_save_return(void)
     for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
     game.march[0] = CRONO;
     game.story[0] = 0;
+    /* Place 0 (script 0x17, offset 0xDE) sets story[0x54] bit 7 (0x80) at New Game,
+     * which enables Marle's initial appearance in Place 439 (Leene's Bell). */
+    game.story[0x54] |= 0x80u;
 }
 
 void MoviePlay(unsigned number) { (void)number; }

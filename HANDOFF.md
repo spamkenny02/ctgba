@@ -80,6 +80,17 @@ python tools/test_realgame.py
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Rencontre naturelle de Marle débloquée (flag `Place 0` `story[0x54] |= 0x80`) après `1002c8a`
+
+- **Cause racine** : le script de démarrage `Place 0` (`scr=0x17`, offset `0xDE`) exécute `65 07 54` (`game.story[0x54] |= 0x80u`) au lancement d'une nouvelle partie. `src/real_main.c` (`start_or_load_game()`) et `src/gba_native_stubs.c` (`quick_save_return()`) démarraient directement à `Place 1` sans poser ce bit, ce qui forçait `Place 439` `obj[3]` (Marle) dans `0x054C: 8B 21 08 91` (`HIDE`).
+- **Correctif** : ajout de `game.story[0x54] |= 0x80u;` dans les deux initialisations de nouvelle partie (`+32 B` text, `0 B` RAM).
+- **Preuves** :
+  - Build principal `16 798 636 B` (`16,02 Mo / 32,00 Mo`), header `0xB2=0x96`, checksum `0xBD=0xF0`, `EWRAM end=0x0203F8E4` (`1 820 B` libres), `IWRAM data_end=0x03006958` (`5 544 B` de pile libre).
+  - `tools/test_realgame.py` **`[ALL PASS]`** (hash maison inchangé `50dc7a1047`).
+  - `tools/test_leene_progress.py --north-gate` **`[PASS]`** : **Marle apparaît naturellement devant la cloche de Leene** (`leene_progress_north_gate.png`, `marle_natural_VISIBLE.png`, `story[0x54]=0x80`, `ds=1`, `on=1`).
+  - **Cinématique de choc naturelle validée** : collision à `y=211` → `ctrl=0`, Crono et Marle à terre (`marle_dlg_01.png` : `GIRL: Hey!!`), Marle se relève (`marle_dlg_02.png` : `GIRL: Ouch, t`), fin de scène (`story[0x54]` passe `0x80 → 0x00 → 0x50`, `ctrl=1` rendu, `marle_after_bump_free.png`).
+- **Reste à faire** : poursuivre juste après `marle_after_bump_free.png` (se relever, ramasser le pendentif, recruter Marle → Téléporteur → Portail → combat naturel à Truce Canyon) et vérifier les autres flags initiaux de `Place 0` (`56 00 ...`).
+
 ### Onde HBlank `SCENE_WARP` et exploration `Place 439` après `11b099f`
 
 - **Déformation d'onde `SCENE_WARP` (`src/gba_scene_compact.c` + `src/real_main.c`)** : ajout d'une interruption `II_HBLANK` en `IWRAM_CODE` (`warp_hblank_isr`) pilotant `REG_BG0HOFS` et `REG_BG1HOFS` en contre-phase avec une table sinus 32 entrées en ROM, phase et amplitude pilotées par `scene_moving.warp.slope` via `gba_scene_warp_params()`. L'interruption est désactivée automatiquement hors `SceneFrameWork` et à la fin de `SceneWarpColoursLast()`. **0 octet d'EWRAM ajouté.**
