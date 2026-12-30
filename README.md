@@ -1,6 +1,6 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-[Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
@@ -66,6 +66,25 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Bilan des optimisations nocturnes
+
+ROM retenue `2e66268d`. Mesures mGBA en mises à jour du jeu par seconde, cinq départs identiques sur les deux ROM. Le dialogue et la fête utilisent les délais 0, 5, 10, 15 et 20 VBlank. En marche dans la maison, les délais sont 0, 1, 2, 3 et 5 pour éviter une collision avec un personnage. La référence a été remesurée au délai 3, ce qui explique la différence avec les anciennes séries.
+
+| Scène | 3c933a00 | 2e66268d | Gain | p95 en VBlank |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 29,86 | 54,46 | +82,4 % | 2 → 2 |
+| Marche maison | 44,80 | 57,68 | +28,8 % | 2 → 1 |
+| Fête de Leene | 26,77 | 36,92 | +37,9 % | 3 → 2 |
+
+Les durées passent de 3 000 à 1 645 VBlank pour 1 500 mises à jour en dialogue, de 300 à 233 puis de 502 à 364 pour les deux marches de 225 mises à jour. Les positions, le défilement et les cartes concordent. Les 99 096 contrôles des tuiles OBJ de la ROM finale passent. À la fête, dix mises à jour sur 225 prennent encore trois rafraîchissements.
+
+- Le parcours depuis le titre passe les deux menus de nom, le tunnel et la victoire au canyon avec 61 PV au retour au terrain.
+- Depuis une copie de `savyakra.sav`, le test vise la porte à x=128, observe le début du combat à 920 PV et lit la commande et la cible après chaque pression. Il suit aussi le stock de Toniques pour espacer les soins. Chaque itération envoie désormais une seule touche, y compris pour le sac. La limite de sécurité passe à 2 400 pressions. Victoire à 0 PV pour Yakra, groupe à 73/0/94 PV, quatre Toniques utilisés dont un soin de 59 à 109 PV, retour sur la carte et gain de 600 G.
+- Deux reprises indépendantes confirment les retrouvailles à Guardia et le retour de Marle en 1000 AD après deux combats. Le scénario atteint 39, avec Crono et Marle à la fête. Ces reprises ne prouvent pas un parcours continu depuis le titre.
+- Contrôles de l’horloge audio, de la SRAM et des images du titre réussis en émulation. La vérification sur FPGA et l’écoute sur le MiSTer restent à faire.
+
+La reconstruction Linux à froid depuis une extraction propre du commit 929ec14 produit une ROM identique octet par octet. Le banc de mesure s’exécute après compilation avec `python3 tools/bench_field.py build/ct_gba_realgame --series`. Les résultats détaillés des variantes et la limite du test de porte figurent ci-dessous.
 
 ### Synchronisation du titre
 
