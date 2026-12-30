@@ -161,6 +161,15 @@ static void write_text_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
     }
 }
 
+/* Only the Equipment preview needs room for a right-hand text column.
+ * Rotate the first 24 BG1 cells so the 16-cell box starts at column 0.
+ * Move its six icons and both arrows by the same amount in OAM. */
+extern u8 menu_screen, main_choice;
+static inline bool equipment_preview(void)
+{
+    return picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 0u && main_choice == 0u;
+}
+
 static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 first_tile)
 {
     if (sbb_base == 22u) {
@@ -189,6 +198,9 @@ static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 fi
         y &= 63u;
     } else if (x >= 64u || y >= 64u) {
         return;
+    }
+    if (sbb_base == 24u && y >= 12u && y < 18u && x < 24u && equipment_preview()) {
+        x = x < 8u ? x + 16u : x - 8u;
     }
     u32 sb = sbb_base + (y >> 5) * 2u + (x >> 5);
     se_mem[sb][(y & 31u) * 32u + (x & 31u)] = gba_cell_se(cell, first_tile);
@@ -533,6 +545,9 @@ static void flush_sprites_oam(void)
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
         Sprite adjusted = picture.sprites[i];
+        if (i < 8u && equipment_preview()) {
+            adjusted.x -= 64;
+        }
         if (picture.sprite_tiles == &scene_sprite_tiles &&
             picture.layer[LAYER_1].tiles == &scene_fine_tiles) {
             adjusted.x -= (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2;
@@ -702,7 +717,6 @@ void picture_send(void)
      * BG0 cols 22..29 rows 0..11 and hides it with an HDMA window mask until
      * menu_question_open is true. Clear that rect here while closed. */
     if (picture.sprite_tiles == &menu_sprite_tiles) {
-        extern u8 menu_screen;
         extern bool menu_question_open;
         if (menu_screen == 6u && !menu_question_open) {
             for (u32 r = 0u; r < 12u; r++) {

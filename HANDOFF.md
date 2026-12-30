@@ -91,6 +91,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 - Avant correction, 17 425 436 octets. Test général, Leene nord, intro et intégrité SRAM 8/8 réussis. Échec du parcours SRAM dès le menu. Sans touche, `menu_buttons=0x80` ouvrait Équipement. Le stub `touch_point` renvoyait un booléen alors que l'appelant attend une structure. Les stubs utilisent maintenant les déclarations amont. Le test vérifie les écrans 0 et 6 avant écriture.
 - Après correction, 17 425 452 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile disponible 6 500 octets. Tests mGBA réussis pour le jeu, la sauvegarde CTS2 (1 824 octets, CRC 1D212D4A, reprise World, corruption rejetée), Leene nord aux touches (y=299) et l'intro (1 288 images RGB5 identiques de 813 à 2100). À 180/300/540/780, 2 626/179/405/184 pixels différents. Aucun résultat FPGA déduit de ces tests.
 
+### MENU_MAIN, panneau Équipement
+
+Le cadre BG1 de 16 cases et ses huit sprites (six icônes et deux flèches) sont déplacés de 64 pixels vers la gauche sur cet aperçu. La rotation des 24 premières colonnes des lignes 12 à 17 conserve le fond. Vérification visuelle de `sram_01_menu_main.png` et `sram_02_save_screen.png`. Tests général et SRAM réussis, ROM 17 425 644 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile 6 500 octets. Pas de nouvelle RAM statique.
+
 ### Dernière passation
 
 - **Correctifs ciblés sur défauts observés en progression naturelle (`17 432 116 B`, `0 B` RAM ajoutée)** :
