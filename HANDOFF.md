@@ -86,7 +86,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Dernière passation
 
-- **Transition `CONTINUER → World` sans flash de palette + verrouillage des régressions (`src/real_main.c`, `tools/test_sram_roundtrip.py`, `tools/test_title_intro.py`) après `b89a920`** :
+- **Validation `Battle` + `Tonic` (`bag_counts[0]`: `2 → 1`) après `cb19b38`** *(diagnostic forcé temporaire `build/diag_btl_tonic.gba` compilé contre les objets courants, supprimé après test)* :
+  - `python tools/test_battle_transition.py` : **`[PASS]`** (`Field → Battle → Blue Imp HP 0 → Field, Place 0x71`, `battle_live_ready.png` inspecté).
+  - **Mystery résolu sur *Tonic*** : dans `native/ct/src/battle/items_and_records_back.c:78`, le moteur de combat travaille sur une copie temporaire (`battle_items`) et ne recopie `game.bag_counts[]` qu'à la fin du combat. Observé en live : avant *Tonic* `hp0=65, bag_items[0]=0xBD, bag_counts[0]=2` → en combat après *Tonic* `hp0=66, bi0=0x80BD, bag_counts[0]=2` → après victoire et retour `field_frame_work` : **`bag_items[0]=0xBD, bag_counts[0]=1`**. (Aucun code ROM modifié : ce commit ne touche que la documentation.)
+- **Transition `CONTINUER → World` sans flash de palette + verrouillage des régressions (`src/real_main.c`, `tools/test_sram_roundtrip.py`, `tools/test_title_intro.py`) après `b89a920`** (`cb19b38`) :
   - **Bug corrigé (`src/real_main.c`)** : lorsque `game.arrival.place` était une **World Map** (`0x1F0..0x1F7`), `start_or_load_game()` appelait à tort `gba_field_load_place(game.arrival.place)` puis `gba_video_set_brightness(15)`, affichant un flash rose/violet corrompu (`cts2_load_step2.png`) jusqu'à ce que `WorldFrameWork` uploade sa vraie palette. L'écran reste désormais noir (`brightness = 0`, `s_last_place = 0xFFFF`) jusqu'à l'arrivée effective de `WorldFrameWork` (`+32 B` text, **`0 B` RAM**).
   - **Régressions renforcées** :
     - `tools/test_sram_roundtrip.py` vérifie maintenant en plus (1) que la transition `Load → World` reste **strictement noire** (`sum(last_rgb) == 0` tant que `fw == NULL`) et (2) qu'un **bit inversé dans `CTS2`** est rejeté dès l'écran titre (`A` démarre une nouvelle partie `FieldFrameWork`).

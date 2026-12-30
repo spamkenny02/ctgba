@@ -114,5 +114,4 @@ Le portail temporel de `Place 8` (`obj[27/28]`, `priority=0`) est désormais cor
 
 ## Prochaines étapes
 * Poursuivre la progression naturelle en `600 AD` (`Place 113 → Place 112 → World 600 AD → Truce Village → Guardia Castle 600 AD → Manoria Cathedral → Yakra`).
-* Vérifier la décrémentation complète de `bag_counts[0]` lors de l'usage de *Tonic* en combat.
 * Vérifier `SceneTitle` et les autres scènes/effets (`SCENE_WARP` en transition naturelle).
