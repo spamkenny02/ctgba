@@ -19,6 +19,7 @@ def framework(p, raw):
 
 def main(north_gate=False, canyon=False):
     p = GbaProbe()
+    p.gba.sample_endpoints_only = canyon  # No audio assertions on this route.
     try:
         p.gba.run(160)
         p.gba.tap(ht.BTN_A, hold=6, wait=20)
@@ -136,7 +137,7 @@ def check_canyon(p):
     play("u460 100 r100 370 A32 r400 a25 180 r310 u290 a30 160 u120 a35 180 "
          "d430 l330 a35 400 d30 a35 380 A33")
     check("naming", 0x1B7, "MenuFrameWork")
-    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460")
+    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460 d35 l165 d165 a35 380")
     check("fountain", 5)
     # Talk to the girl and wait at the candy stand.
     play("A16 u175 r245 u1080 a25 160 u180 r250 u1500 u1580 250 a30 3000 "
@@ -146,13 +147,66 @@ def check_canyon(p):
     check("right_pod", 8)
     play("d430 l325 d120 a35 300 r65 a35 400 A218 l135 u320 100")
     check("pendant", 8)
-    for label, sequence in (("tunnel_start", "A91"), ("tunnel_end", "A26")):
-        play(sequence)
-        check(label, 0x71, "show_flight")
-        assert not any(p.gba.last_rgb), f"Unexpected pixels in {label}"
-    play("A8")
-    check("landing", 0x71)
-    play("A24 1960")
+    # Sample during the flight instead of assuming a fixed number of taps.
+    for step in range(800):
+        play("a25" if step % 5 == 0 else "25")
+        if framework(p, p.snapshot()) == "show_flight":
+            break
+    else:
+        raise AssertionError("Pendant did not trigger FieldTunnel")
+
+    iris = False
+    full = None
+    changed = False
+    for _ in range(900):
+        p.gba.run(8)
+        raw = p.snapshot()
+        current = framework(p, raw)
+        assert current != "SceneFrameWork", "Unexpected Scene warp"
+        if current == "FieldFrameWork":
+            break
+        if current != "show_flight":
+            continue
+        display = struct.unpack_from("<H", raw, 0x400)[0]
+        rgb = p.gba.last_rgb
+        if display == 0x2501 and not iris and any(rgb) and not any(rgb[:720]):
+            p.gba.screenshot("canyon_iris.png")
+            iris = True
+        if display == 0x0501 and any(rgb[:720]):
+            if full is None:
+                full = bytes(rgb)
+                p.gba.screenshot("canyon_tunnel.png")
+            elif rgb != full:
+                changed = True
+    assert iris and changed, (iris, changed)
+    for _ in range(200):
+        p.gba.run(8)
+        if any(p.gba.last_rgb):
+            break
+    check("arrival", 0x71)
+    # One normal tap into the drop. The native priorities are still zero,
+    # but all three visible objects must already draw above the grass.
+    play("A1")
+    raw = check("landing", 0x71)
+    leader = p.read_u8(p.syms["field_party"], raw)
+    obj = p.syms["field_objects"] + 96 * leader
+    assert p.read_u8(obj + 43, raw) == p.read_u8(obj + 44, raw) == 0
+    # mGBA OAM starts at 0xC00. Four leader parts, eight per gate half.
+    attrs = [struct.unpack_from("<H", raw, 0xC04 + i * 8)[0] for i in range(20)]
+    assert {a >> 12 for a in attrs} == {0, 1, 2}
+    assert all((a >> 10) & 3 == 1 for a in attrs), attrs
+    for _ in range(130):
+        raw = p.snapshot()
+        if framework(p, raw) == "BattleGfxFrameWork":
+            break
+        play("A1")
+    for _ in range(500):
+        p.gba.run(10)
+        raw = p.snapshot()
+        if struct.unpack_from("<4H", raw, p.VRAM_BASE + 22 * 2048 + 68) == (
+                0xE0A0, 0xE0CD, 0xE0CD, 0xE0E8):
+            p.gba.run(30)
+            break
     raw = check("commands", 0x71, "BattleGfxFrameWork")
     # BG2/SBB22, row 1. Confirm the command is visible before checking the
     # last two cells previously occupied by the enemy name.

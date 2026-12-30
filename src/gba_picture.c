@@ -21,6 +21,7 @@
 #undef OBJECT_LEADER
 #include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
+#include "gba_tunnel.h"
 #include <string.h>
 #include <tonc.h>
 
@@ -119,7 +120,13 @@ static bool is_pic_mode_active(void)
 #define CT_TEXT_FIRST  0x100u
 #define CT_TEXT_COUNT  256u
 #define CT_TEXT_VRAM   64u
-static Tile s_over_letters[CT_TEXT_COUNT];
+static union {
+    Tile text[CT_TEXT_COUNT];
+    TunnelScratch flight;
+} s_over_letters;
+_Static_assert(sizeof(TunnelScratch) <= sizeof s_over_letters.text, "tunnel exceeds text workspace");
+
+TunnelScratch *gba_tunnel_scratch(void) { return &s_over_letters.flight; }
 
 static inline u16 gba_cell_se(const Cell *c, u16 first_tile)
 {
@@ -235,12 +242,12 @@ Tile *tile_at(TileSet *set, u32 tile)
     if (set == &menu_front_tiles) {
         u32 mapped = 0u;
         if (menu_front_remap_tile(tile, &mapped)) {
-            return &s_over_letters[(mapped - 257u) + 142u];
+            return &s_over_letters.text[(mapped - 257u) + 142u];
         }
     }
     if (set != NULL && set->colours == 4u &&
         tile >= CT_TEXT_FIRST && tile < (CT_TEXT_FIRST + CT_TEXT_COUNT)) {
-        return &s_over_letters[tile - CT_TEXT_FIRST];
+        return &s_over_letters.text[tile - CT_TEXT_FIRST];
     }
     (void)set;
     (void)tile;
@@ -278,7 +285,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 mapped = 0u;
             if (menu_front_remap_tile(t, &mapped)) {
-                write_tile_vram_4bpp(2u, mapped, &s_over_letters[(mapped - 257u) + 142u]);
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters.text[(mapped - 257u) + 142u]);
             }
         }
         set->version++;
@@ -291,7 +298,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
             if (set == &menu_front_tiles && (CT_TEXT_VRAM + idx) >= 256u) { continue; }
-            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters[idx]);
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
         }
     }
     set->version++;
@@ -378,8 +385,8 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
             u32 mapped = 0u;
             if (menu_front_remap_tile(t, &mapped)) {
                 u32 idx = (mapped - 257u) + 142u;
-                memset(&s_over_letters[idx], 0, sizeof(Tile));
-                write_tile_vram_4bpp(2u, mapped, &s_over_letters[idx]);
+                memset(&s_over_letters.text[idx], 0, sizeof(Tile));
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters.text[idx]);
             }
         }
         set->version++;
@@ -391,8 +398,8 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
         u32 hi = (end < (CT_TEXT_FIRST + CT_TEXT_COUNT)) ? end : (CT_TEXT_FIRST + CT_TEXT_COUNT);
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
-            memset(&s_over_letters[idx], 0, sizeof(Tile));
-            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters[idx]);
+            memset(&s_over_letters.text[idx], 0, sizeof(Tile));
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
         }
         set->version++;
         return;

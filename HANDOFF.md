@@ -1,5 +1,7 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
+[Dernière validation du tunnel et du canyon](#tunnel-du-téléporteur-et-arrivée-en-600-ad-30-décembre-2026)
+
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
 > **Important** : Ce dépôt ne contient **aucune ROM protégée** (`Chrono Trigger (USA).sfc`), **aucun `ct_gamedata.bin`**, **aucun `build/`**, **aucun `.gba`**. Tout le code de portage vit dans `native/gba/` avec **0 modification** de `native/ct/` ou `src/ct/`.
@@ -104,7 +106,21 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
 
-### Dernier contrôle Linux et MiSTer, 30 décembre 2026
+### Tunnel du téléporteur et arrivée en 600 AD, 30 décembre 2026
+
+**Compilation Linux.** ROM de jeu de 17 426 132 octets, SHA-256 `08481d44425616a504b5b7effce10c9da58472af33bfc6ea4808a4161079ba62`, B2=96 et BD=F0. EWRAM jusqu'à 0x0203C51C (15 076 octets libres), IWRAM jusqu'à 0x03006154 (7 596 octets avant le haut de pile). L'édition de liens utilise les deux fonctions de dessin de `src/gba_tunnel.c` avant l'archive Field. Le scénario, la course et les fenêtres restent dans le moteur C de Jeff Strutb. Les données de dialogue et les deux tables HBlank se partagent les mêmes 8 Kio. BG0 porte les rayons, BG2 affine les vagues et WIN0 l'iris. Le rendu adapte le cadrage et le mélange des couleurs à la GBA. Aucune équivalence pixel à pixel du tunnel avec la SNES n'a été mesurée.
+
+**Régressions sur cette ROM.** `test_realgame.py`, `test_sram_integrity.py`, `test_sram_roundtrip.py` (CTS2, 1 824 octets, CRC DD9A7EB9, redémarrage à froid et rejet d'un bit altéré) et `test_title_intro.py --pixels` réussis. Dérive maximale nulle et 1 288 images RGB5 identiques de 813 à 2100. Écarts avant rotation terminée de 2 626, 179, 405 et 184 pixels aux images 180, 300, 540 et 780.
+
+**Parcours naturel sur cette ROM.** `python3 tools/test_leene_progress.py --canyon` part de Nouvelle partie dans mGBA, sans recharger d'état. Exécution complète en 77 s sur ce poste. Pour ce parcours, Python convertit uniquement la dernière image de chaque appel à run et ignore les statistiques audio. mGBA exécute toutes les images. Le téléporteur déclenche `show_flight`. Le test échantillonne l'ouverture de l'iris, l'animation plein écran, l'arrivée en 0x71 et les priorités OAM des 20 parties de Crono et du portail. Les priorités natives encore nulles sont compensées pendant la perte de contrôle en 0x71 pour le meneur et les deux moitiés du portail en (136,95). Le combat montre « Att. » propre, 70 → 65 → 61 PV, victoire et retour à Field. Voir `build/tests/canyon_{iris,tunnel,landing,commands,return}.png`.
+
+**MiSTer.** Diagnostic forcé `FieldTunnel(TUNNEL_LONG)` sans écran titre, SHA-256 `f3cb45409a1ff0cde3d6012bd48a1973a2aeab9e0c8e17d58b84db786f297544`. Capture de l'étoile et des vagues `mister_flight.png`. Retour à la ROM de jeu dans `/tmp/ctgba_08481d44.gba`, SHA-256 vérifié, pendule visible dans `mister_08481d44.png`. Le parcours naturel a été joué dans mGBA uniquement.
+
+**Diagnostics de scènes dans mGBA.** En appelant directement SceneRun au démarrage, SceneTitle montre une chaîne dupliquée et un logo tronqué dans `forced_TITLE_15.png` et `forced_TITLE_65.png`. Le titre réellement lancé utilise `gba_run_title_screen`. SCENE_WARP lancé à vide reste noir. En conservant l'image de Place 1 après 139 appels de flow_run, SCENE_WARP | SCENE_KEEPS_PICTURE déforme le décor, avec interruption HBlank active puis désactivée (`forced_PLACE_50.png`, `forced_PLACE_75.png`). Ce test ne prouve pas une transition naturelle à bord de l'Epoch.
+
+**Progression naturelle sur c470c10 Linux (17 425 436 octets).** Reprise des checkpoints de `build/base` par les touches seules. Après le retour du château, nuit à l'auberge de Truce, victoire sur les quatre Naga-ettes de Manoria (0x81), recrutement de Frog, orgue et passage à droite en (200, 151). La porte reste visuellement fermée après l'orgue mais la sortie fonctionne. En 0x82, combats dans le couloir sud, coffres Revive et Tonic puis passage par l'escalier ouest jusqu'à la nef. Captures locales `nuns2.png`, `door.png`, `door1.png`, `chest.png`, `chest2.png`, `mid3.png`. Ces états dépendent de la ROM et de l'ELF de `build/base`. Le checkpoint local `mid2.state` précède la rencontre de la nef (641,536). L'équipe arrive à 1, 1 et 97 PV au début du combat. Défaite contre les Gnashers et Diablos en (641,383), puis retour à Place 1. Yakra reste à atteindre. Le menu de cette ancienne version entre encore directement dans Équipement. Pour poursuivre, privilégier une partie jouée sur la version corrigée et prévoir des soins avant la nef.
+
+### Contrôle précédent Linux et MiSTer, 30 décembre 2026
 
 **Compilation.** Depuis `native/gba`, le poste de test dispose de `source build/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
 

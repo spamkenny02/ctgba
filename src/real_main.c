@@ -7,6 +7,7 @@
 #include "gba_platform.h"
 #include "gba_field_rom.h"
 #include "gba_ui.h"
+#include "gba_tunnel.h"
 #include "data/data.h"
 #include "field/field.h"
 #include "field/field_frame.h"
@@ -183,6 +184,15 @@ static void sync_real_field_sprites(u16 frame)
         u8 gba_prio = (o->lower_priority >= 2u || o->upper_priority >= 2u)
                       ? 1u
                       : (u8)(3u - (o->lower_priority & 3u));
+        /* The canyon arrival script leaves both priorities unset while
+         * the leader drops from the gate. Keep the two gate halves and
+         * leader above the opaque grass only during this cutscene. */
+        if (s_last_place == 0x71u && !field_party.player_control &&
+            !o->lower_priority && !o->upper_priority &&
+            (vis[v] == field_party.members[0] ||
+             ((o->x >> 4) == 136 && (o->y >> 4) == 95))) {
+            gba_prio = 1u;
+        }
         for (unsigned p = 0; p < count && oam_slot < 128u && (vram_tile + 4u) <= 1024u; p++) {
             const PoseSprite *sp = &parts[p];
             s16 sx = (s16)(ox + sp->dx);
@@ -385,11 +395,13 @@ int main(void)
 
     u16 frame = 0;
     void (*last_fw)(void) = NULL;
+    bool flying = false;
     for (;;) {
         VBlankIntrWait();
         gba_input_poll();
         pads_read();
         if (gba_restart_requested) {
+            if (flying) { gba_tunnel_leave(); flying = false; }
             gba_restart_requested = false;
             bool continue_game = gba_run_title_screen();
             flow_restart();
@@ -411,7 +423,15 @@ int main(void)
                             cur_fw == BattleGfxFrameWork ||
                             cur_fw == SceneFrameWork);
         bool in_tunnel_mode = (cur_fw != NULL && cur_fw != FieldFrameWork && !in_pic_mode);
-        if (in_tunnel_mode) {
+        bool tunnel = in_tunnel_mode && picture.mode == 3 && picture.wide && picture.tall;
+        if (flying && !tunnel) {
+            gba_tunnel_leave();
+            configure_game_video();
+            s_last_place = 0xFFFFu;
+        }
+        if (tunnel) {
+            gba_tunnel_publish(!flying);
+        } else if (in_tunnel_mode) {
             if (cur_fw != last_fw) {
                 if (s_warp_hblank_on) {
                     irq_disable(II_HBLANK);
@@ -509,9 +529,10 @@ int main(void)
             sync_real_field_sprites(frame);
             sync_native_dialogue_bg2();
         }
+        flying = tunnel;
         last_fw = cur_fw;
         frame++;
         gba_music_mix_frame();
-        gba_video_vblank_flush();
+        if (!flying) { gba_video_vblank_flush(); }
     }
 }
