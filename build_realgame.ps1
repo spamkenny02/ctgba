@@ -64,8 +64,11 @@ try {
     & $cc "-specs=gba_ct.specs" -mthumb -mthumb-interwork "-Wl,-Map,build/ct_gba_realgame.map" @objs "-L$libtoncLib" -ltonc -lm -o build/ct_gba_realgame.elf
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $size build/ct_gba_realgame.elf
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $objcopy -O binary build/ct_gba_realgame.elf build/ct_gba_realgame.gba
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $gbafix build/ct_gba_realgame.gba
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     Pop-Location
 }
