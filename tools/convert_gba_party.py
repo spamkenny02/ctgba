@@ -109,7 +109,7 @@ def main():
         ]
         print(f'Extracted {name:6s} (tile={c_tile}, pose={c_pose_set}, pal={c_pal}): {len(frames_4bpp)} B')
 
-    with open(os.path.normpath(os.path.join(HERE, '..', 'src', 'party_rom.S')), 'w', encoding='utf-8') as f:
+    with open(os.path.normpath(os.path.join(HERE, '..', 'src', 'party_rom.S')), 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(s_lines) + '\n')
 
 

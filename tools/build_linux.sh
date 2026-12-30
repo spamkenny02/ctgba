@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Cold build from native/ct and the user's US cartridge. Run from native/gba.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${DEVKITPRO:=/opt/devkitpro}"
+export PATH="${DEVKITARM:-$DEVKITPRO/devkitARM}/bin:$DEVKITPRO/tools/bin:$PATH"
+export LIBTONC="${LIBTONC:-$DEVKITPRO/libtonc}"
+mkdir -p build/{local,system,field,battle,btlgfx,menu,world,scene,data}
+if [[ ${1:-} != --code-only ]]; then
+    for tool in pack_gba_data convert_gba_party convert_gba_sound build_title_samples; do
+        python3 "tools/$tool.py"
+    done
+fi
+compile() {
+    local src=$1 dest=$2
+    shift 2
+    arm-none-eabi-gcc -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb -mthumb-interwork -O2 -Wall \
+        -std=gnu11 -ffunction-sections -fdata-sections -Iinclude -I../ct/src -Ibuild/sound \
+        -Ibuild/title_sampled -I"$LIBTONC/include" -DDATA_ONLY "$@" -c "$src" -o "$dest"
+}
+compile_native() {
+    local src=$1 obj=${1#../ct/src/}
+    case "$obj" in system/game.c|system/flow.c) obj=system/ct_${obj##*/};; esac
+    local opts=()
+    case "$obj" in
+        scene/scene_video.c) opts=(-DSceneMapPut=gba_native_SceneMapPut);;
+        btlgfx/btlgfx_screen_state.c) opts=(-include include/gba_battle_lines.h);;
+        world/map_load.c) opts=(-include include/gba_map_load_guard.h);;
+        system/*window.c|system/window_wipe.c) opts=(-include include/gba_window_bounds.h);;
+    esac
+    compile "$src" "build/${obj%.c}.o" "${opts[@]}"
+}
+export -f compile compile_native
+modules=(field battle btlgfx menu world scene data)
+for dir in "${modules[@]}" system; do
+    sources=(../ct/src/"$dir"/*.c)
+    if [[ $dir == data ]]; then sources=(../ct/src/data/*_tables.c); fi
+    if [[ $dir == system ]]; then
+        sources=(../ct/src/system/{flow,game,circle_window,four_corner_window,window_wipe}.c)
+    fi
+    printf '%s\n' "${sources[@]}" | xargs -P "${JOBS:-6}" -n1 bash -ec 'compile_native "$1"' _
+    if [[ $dir != system ]]; then
+        objects=("${sources[@]#../ct/src/}")
+        objects=("${objects[@]/%.c/.o}")
+        # Replace the archive to prevent obsolete object files from surviving a rebuild.
+        printf '!<arch>\n' > "build/libct_$dir.a"
+        arm-none-eabi-ar rcs "build/libct_$dir.a" "${objects[@]/#/build/}"
+    fi
+done
+objs=()
+for src in src/{real_main,gba_state,gba_video,gba_input,gba_data,gba_picture,gba_core_bridge,gba_native_stubs,gba_realgame_shims,gba_field_rom,gba_ui}.c src/party_rom.S src/gba_title_screen.c src/gba_title_samples.S src/{title_assets,title_logo,gba_data_pack,gba_data_index}.c src/gba_datapack_rom.S src/{gba_music,gba_sound_tables}.c src/sound_rom.S; do
+    obj=build/local/$(basename "${src%.*}").o
+    compile "$src" "$obj"
+    objs+=("$obj")
+done
+compile src/gba_scene_compact.c build/local/gba_scene_compact.o
+arm-none-eabi-ar d build/libct_scene.a scene_sprites.o warp.o
+arm-none-eabi-ar rcs build/libct_scene.a build/local/gba_scene_compact.o
+out=build/ct_gba_realgame
+arm-none-eabi-gcc -mcpu=arm7tdmi -mthumb -mthumb-interwork -specs=gba_ct.specs -Wl,-Map,"$out.map" \
+    "${objs[@]}" build/system/{ct_flow,ct_game,circle_window,four_corner_window,window_wipe}.o \
+    build/world/text_{codes,digits,glyphs,inserts,reader,start}.o -Wl,--start-group \
+    build/libct_{field,battle,btlgfx,menu,world,scene,data}.a -Wl,--end-group \
+    -L"$LIBTONC/lib" -ltonc -lm ${GBA_LDFLAGS:-} -o "$out.elf"
+arm-none-eabi-size "$out.elf"
+arm-none-eabi-objcopy -O binary "$out.elf" "$out.gba"
+gbafix "$out.gba"

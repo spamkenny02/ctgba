@@ -45,6 +45,13 @@ Dernier correctif local après `d3c2a50` — bornage des producteurs de fenêtre
 
 Portage natif **Game Boy Advance (ARM7TDMI, 16,78 MHz, 240×160)** construit à partir des sources **`native/ct`** (`jeff-strutb/chronotrigger`) et de la ROM légale fournie localement (`references/Chrono Trigger (USA).sfc`, **aucune donnée protégée versionnée**).
 
+### Reconstruction Linux depuis c470c10 et correction des entrées
+
+- Moteur `62fd5bc`, cartouche US SHA-1 `de5822f4f2f7a55acb8926d4c0eaa63d5d989312`. Le pack contient **426 sections, 14 334 576 octets**, index identique au dépôt. L'ancien décompte de 420 est obsolète.
+- Depuis `native/gba`, lancer `bash tools/build_linux.sh` avec devkitPro (`DEVKITPRO`, `DEVKITARM`, `LIBTONC`, gbafix). `--code-only` réutilise les données converties. Les tests acceptent `MGBA_LIBRETRO` et `SNES9X_LIBRETRO`. Installation testée avec GCC ARM 13.3.Rel1, crt0 devkitPro 1c0c102, libtonc ccc03fa, gbafix 054d507 et newlib nosys. Cette chaîne de substitution diffère de devkitARM Windows.
+- Avant correction, 17 425 436 octets. Test général, Leene nord, intro et intégrité SRAM 8/8 réussis. Échec du parcours SRAM dès le menu. Sans touche, `menu_buttons=0x80` ouvrait Équipement. Le stub `touch_point` renvoyait un booléen alors que l'appelant attend une structure. Les stubs utilisent maintenant les déclarations amont. Le test vérifie les écrans 0 et 6 avant écriture.
+- Après correction, 17 425 452 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile disponible 6 500 octets. Tests mGBA réussis pour le jeu, la sauvegarde CTS2 (1 824 octets, CRC 1D212D4A, reprise World, corruption rejetée), Leene nord aux touches (y=299) et l'intro (1 288 images RGB5 identiques de 813 à 2100). À 180/300/540/780, 2 626/179/405/184 pixels différents. Aucun résultat FPGA déduit de ces tests.
+
 ## État vérifié (`ct_gba_realgame.gba` & `ct_gba_nativecore.gba`)
 * **ROM unifiée moteur réel (`build/ct_gba_realgame.gba`)** :
   * Taille : **`16 785 500 B`** (`16,01 Mo / 32,00 Mo`), `text = 16 730 604 B`, `data = 54 888 B`, `bss = 406 187 B`, header `0xB2 = 0x96`, `0xBD = 0xF0` (**valide**, **0 warning / 0 erreur**).

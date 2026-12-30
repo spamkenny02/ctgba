@@ -4,6 +4,9 @@
  * native/ct object files (field + world + battle + btlgfx + scene + menu + data).
  */
 #include "gba_platform.h"
+#include "input/touch.h"
+#include "input/typing.h"
+#include "data/touch_texts.h"
 #include "video/picture.h"
 #include "video/view.h"
 #include "system/game.h"
@@ -90,17 +93,17 @@ void language_names_fit(Game *of) { (void)of; }
 
 /* Touch/keyboard stubs (GBA has physical buttons only) */
 bool touch_shows(void) { return false; }
-int  touch_choice(void) { return -1; }
+TouchChoice touch_choice(void) { return (TouchChoice){ .on = -1, .taken = -1 }; }
 int  touch_column_beside_stick(void) { return 0; }
-bool touch_point(int *x, int *y) { (void)x; (void)y; return false; }
-bool touch_spot_held(unsigned spot) { (void)spot; return false; }
-void touch_asked_spots(const void *spots, unsigned count) { (void)spots; (void)count; }
-void touch_script_asks(unsigned kind) { (void)kind; }
-void touch_script_deed(unsigned deed) { (void)deed; }
-const void *touch_text(const void *texts, u16 *number) { (void)number; return texts; }
+TouchPoint touch_point(void) { return (TouchPoint){0}; }
+bool touch_spot_held(TouchSpot spot) { (void)spot; return false; }
+u64 touch_asked_spots(void) { return 0; }
+void touch_script_asks(u16 place, Buttons button) { (void)place; (void)button; }
+TouchDeed touch_script_deed(void) { return DEED_NONE; }
+const BlockSet *touch_text(const BlockSet *texts, u16 *number) { (void)number; return texts; }
 
 bool typing_needs_keyboard(void) { return false; }
-int  typing_next(void) { return 0; }
+char typing_next(void) { return 0; }
 void typing_switch_keyboard(void) {}
 
 /* Affine Figure helpers (video/picture.h) */

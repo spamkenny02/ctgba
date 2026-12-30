@@ -91,12 +91,14 @@ def main():
         assert fw(p, p.snapshot()) == "MenuFrameWork", f"Could not open MENU_MAIN, got {fw(p, p.snapshot())}"
         p.gba.run(90)
         p.gba.screenshot("sram_01_menu_main.png")
+        assert p.read_u8(p.syms["menu_screen"], p.snapshot()) == 0, "Unexpected submenu before input"
         # Main menu icon bar: [Equip] [Item] [Tech] [Settings] [Swap] [Save]
         # Wait: wrap LEFT once from Equip -> Save (or 5x RIGHT)
         for _ in range(5):
             p.gba.tap(ht.BTN_RIGHT, hold=8, wait=35)
         p.gba.tap(ht.BTN_A, hold=12, wait=120)
         p.gba.screenshot("sram_02_save_screen.png")
+        assert p.read_u8(p.syms["menu_screen"], p.snapshot()) == 6, "Save screen did not open"
         # Confirm slot 1 (and overwrite if prompted)
         p.gba.tap(ht.BTN_A, hold=12, wait=120)
         p.gba.tap(ht.BTN_A, hold=12, wait=180)

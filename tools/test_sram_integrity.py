@@ -23,9 +23,8 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 WORK = BASE / "build" / "test_sram_integrity"
 OUT = BASE / "build" / "tests"
-DEVKITARM = Path(r"D:\devkitPro\devkitARM\bin")
-LIBTONC = Path(r"D:\devkitPro\libtonc")
-GBAFIX = Path(r"D:\devkitPro\tools\bin\gbafix.exe")
+from gba_tools import tool, LIBTONC
+GBAFIX = tool("gbafix")
 
 sys.path.insert(0, str(BASE / "tools"))
 import headless_test as ht
@@ -197,8 +196,8 @@ def main():
     harness_c = WORK / "harness.c"
     harness_c.write_text(HARNESS_C, encoding="utf-8")
 
-    gcc = str(DEVKITARM / "arm-none-eabi-gcc.exe")
-    objcopy = str(DEVKITARM / "arm-none-eabi-objcopy.exe")
+    gcc = str(tool("arm-none-eabi-gcc"))
+    objcopy = str(tool("arm-none-eabi-objcopy"))
     inc = [
         f"-I{BASE / 'include'}",
         f"-I{BASE.parent / 'ct' / 'src'}",
@@ -227,7 +226,7 @@ def main():
     subprocess.run([str(GBAFIX), str(gba_path)], check=True)
 
     nm_out = subprocess.check_output([
-        str(DEVKITARM / "arm-none-eabi-nm.exe"), str(elf)
+        str(tool("arm-none-eabi-nm")), str(elf)
     ], text=True)
     syms = {}
     for line in nm_out.splitlines():

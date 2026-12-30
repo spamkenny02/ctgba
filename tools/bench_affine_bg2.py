@@ -30,9 +30,8 @@ from PIL import Image, ImageChops, ImageDraw
 BASE = Path(__file__).resolve().parent.parent
 WORK = BASE / "build" / "bench_affine"
 OUT = BASE / "build" / "tests"
-DEVKITARM = Path(r"D:\devkitPro\devkitARM\bin")
-LIBTONC = Path(r"D:\devkitPro\libtonc")
-GBAFIX = Path(r"D:\devkitPro\tools\bin\gbafix.exe")
+from gba_tools import tool, LIBTONC
+GBAFIX = tool("gbafix")
 
 sys.path.insert(0, str(BASE / "tools"))
 import headless_test as ht
@@ -450,8 +449,8 @@ def build_rom(tiles, sbb):
     gba_path = WORK / "bench_affine.gba"
     c_path.write_text(generate_c_source(tiles, sbb), encoding="utf-8")
 
-    gcc = str(DEVKITARM / "arm-none-eabi-gcc.exe")
-    objcopy = str(DEVKITARM / "arm-none-eabi-objcopy.exe")
+    gcc = str(tool("arm-none-eabi-gcc"))
+    objcopy = str(tool("arm-none-eabi-objcopy"))
     subprocess.run([
         gcc, "-mthumb", "-mthumb-interwork", "-mcpu=arm7tdmi", "-O2", "-Wall",
         f"-I{LIBTONC / 'include'}", "-c", str(c_path), "-o", str(o_path),
@@ -516,7 +515,7 @@ def main():
     gba_path, elf_path = build_rom(tiles, sbb)
     # Read g_bench address via nm
     nm_out = subprocess.check_output([
-        str(DEVKITARM / "arm-none-eabi-nm.exe"), str(elf_path)
+        str(tool("arm-none-eabi-nm")), str(elf_path)
     ], text=True)
     syms = {}
     for line in nm_out.splitlines():

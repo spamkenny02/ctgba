@@ -122,7 +122,7 @@ def silhouette_score(reference, candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snes-rom", type=Path, default=BASE / "../../references/Chrono Trigger (USA).sfc")
-    parser.add_argument("--snes-core", type=Path, default=BASE / "build/emu/snes9x_libretro.dll")
+    parser.add_argument("--snes-core", type=Path, default=ht.core("snes9x"))
     parser.add_argument("--gif", action="store_true", help="Export a silent side-by-side animation")
     parser.add_argument("--pixels", action="store_true", help="Audit every RGB5 pixel of frames 813..2100")
     args = parser.parse_args()
