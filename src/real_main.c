@@ -34,6 +34,21 @@ extern volatile bool gba_restart_requested;
 extern bool gba_scene_warp_params(u16 *phase, u8 *slope);
 
 static EWRAM_BSS GbaLoadedPlace s_place_cache;
+/* Each OAM slot owns four fixed OBJ tiles. The two immutable ROM
+ * addresses identify both the artwork and the per-tile flip flags. */
+typedef struct {
+    const Tile *figure;
+    const PoseSprite *part;
+} SpriteCacheEntry;
+static EWRAM_BSS SpriteCacheEntry s_sprite_cache[128];
+
+static bool load_field(u16 place)
+{
+    /* A menu, battle or tunnel may have reused OBJ VRAM. */
+    memset(s_sprite_cache, 0, sizeof(s_sprite_cache));
+    return gba_field_load_place(place, &s_place_cache);
+}
+
 static u16 s_last_place = 0xFFFFu;
 static WalkStep s_saved_walk_step;
 static u8 s_saved_view_align;
@@ -229,18 +244,23 @@ static void sync_real_field_sprites(u16 frame)
             if (sx <= -16 || sx >= GBA_SCREEN_WIDTH || sy <= -16 || sy >= GBA_SCREEN_HEIGHT) {
                 continue;
             }
-            /* Check if all 4 tiles are valid and apply per-tile horizontal flip. */
-            u16 raw0 = sp->tiles[0], raw1 = sp->tiles[1], raw2 = sp->tiles[2], raw3 = sp->tiles[3];
-            u16 t0 = (u16)(raw0 & POSE_TILE), t1 = (u16)(raw1 & POSE_TILE);
-            u16 t2 = (u16)(raw2 & POSE_TILE), t3 = (u16)(raw3 & POSE_TILE);
-            if (t0 >= ftile_count || t1 >= ftile_count || t2 >= ftile_count || t3 >= ftile_count) {
-                continue;
+            SpriteCacheEntry *entry = &s_sprite_cache[oam_slot];
+            if (entry->figure != ftiles || entry->part != sp) {
+                /* Check if all 4 tiles are valid and apply per-tile horizontal flip. */
+                u16 raw0 = sp->tiles[0], raw1 = sp->tiles[1], raw2 = sp->tiles[2], raw3 = sp->tiles[3];
+                u16 t0 = (u16)(raw0 & POSE_TILE), t1 = (u16)(raw1 & POSE_TILE);
+                u16 t2 = (u16)(raw2 & POSE_TILE), t3 = (u16)(raw3 & POSE_TILE);
+                if (t0 >= ftile_count || t1 >= ftile_count || t2 >= ftile_count || t3 >= ftile_count) {
+                    continue;
+                }
+                /* For DCNT_OBJ_1D 16x16: [TL, TR, BL, BR] with per-tile hflip flag from SNES pose data. */
+                write_figure_tile_1d(vram_tile + 0u, &ftiles[t0], (raw0 & POSE_TILE_FLIPPED) != 0u);
+                write_figure_tile_1d(vram_tile + 1u, &ftiles[t1], (raw1 & POSE_TILE_FLIPPED) != 0u);
+                write_figure_tile_1d(vram_tile + 2u, &ftiles[t2], (raw2 & POSE_TILE_FLIPPED) != 0u);
+                write_figure_tile_1d(vram_tile + 3u, &ftiles[t3], (raw3 & POSE_TILE_FLIPPED) != 0u);
+                entry->figure = ftiles;
+                entry->part = sp;
             }
-            /* For DCNT_OBJ_1D 16x16: [TL, TR, BL, BR] with per-tile hflip flag from SNES pose data. */
-            write_figure_tile_1d(vram_tile + 0u, &ftiles[t0], (raw0 & POSE_TILE_FLIPPED) != 0u);
-            write_figure_tile_1d(vram_tile + 1u, &ftiles[t1], (raw1 & POSE_TILE_FLIPPED) != 0u);
-            write_figure_tile_1d(vram_tile + 2u, &ftiles[t2], (raw2 & POSE_TILE_FLIPPED) != 0u);
-            write_figure_tile_1d(vram_tile + 3u, &ftiles[t3], (raw3 & POSE_TILE_FLIPPED) != 0u);
             oam_mem[oam_slot].attr0 = (u16)((sy & 0x00FF) | ATTR0_SQUARE | ATTR0_4BPP);
             oam_mem[oam_slot].attr1 = (u16)((sx & 0x01FF) | ATTR1_SIZE_16);
             oam_mem[oam_slot].attr2 = (u16)(vram_tile | ATTR2_PRIO(gba_prio) | ATTR2_PALBANK(palbank));
@@ -306,7 +326,7 @@ void gba_run_title_demo(void)
     gba_video_set_scroll(2, 0, 0);
 
     for (u32 i = 0; i < 4u; i++) {
-        if (!gba_field_load_place(k_demo_places[i], &s_place_cache)) { continue; }
+        if (!load_field(k_demo_places[i])) { continue; }
         bool bg1_front = gba_field_bg1_front();
         REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 2 : 1);
         REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
@@ -384,7 +404,7 @@ static void start_or_load_game(bool want_continue)
         /* Keep screen black until WorldFrameWork uploads its real palette and tiles. */
         gba_video_set_brightness(0);
         s_last_place = 0xFFFFu;
-    } else if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
+    } else if (load_field(game.arrival.place)) {
         for (u16 i = 0; i < 240u; i++) {
             gba_video_set_bg_palette(i, s_place_cache.palette[i]);
         }
@@ -541,7 +561,7 @@ int main(void)
                         walk_step.leader_height = 1u;
                     }
                 }
-                if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
+                if (load_field(game.arrival.place)) {
                     for (u16 i = 0; i < 240u; i++) {
                         gba_video_set_bg_palette(i, s_place_cache.palette[i]);
                     }

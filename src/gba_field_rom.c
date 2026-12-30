@@ -9,6 +9,10 @@
 #include <tonc.h>
 
 static u16 s_stream_place = 0xFFFFu;
+/* The visible window touches at most 17 x 12 metatiles including the
+ * streaming margin. Fold the 32-row VRAM ring in half and tag bit 4 of Y.
+ * A collision forces a rewrite, never a false hit. */
+static EWRAM_BSS u16 s_stream_tags[2][16][32];
 static bool s_bg1_front = false;
 
 bool gba_field_bg1_front(void)
@@ -58,6 +62,7 @@ static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTi
 
 bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
 {
+    memset(s_stream_tags, 0xff, sizeof(s_stream_tags));
     s_stream_place = 0xFFFFu;
     if (place_id >= PLACES || place_records == NULL || place_layouts == NULL) {
         return false;
@@ -191,21 +196,33 @@ void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y)
         s32 sx = camera_x + MapLayerX(native) - MapLayerX(&field_map.layers[0]);
         s32 sy = camera_y + MapLayerY(native) - MapLayerY(&field_map.layers[0]);
         gba_video_set_scroll(layer, (s16)sx, (s16)sy);
-        for (u32 dy = 0; dy < 22u; dy++) {
-            s32 ty = (sy >> 3) + (s32)dy;
-            u32 my = (u32)(ty >> 1) & native->row_mask;
+        /* Recheck the live IDs even at rest for doors and scripted edits.
+         * Aligned 2x2 groups never straddle a 32x32 screenblock. */
+        const u32 first_x = (u32)(sx >> 4), first_y = (u32)(sy >> 4);
+        const u32 columns = 16u + (((u32)sx >> 3) & 1u);
+        const u32 rows = 11u + (((u32)sy >> 3) & 1u);
+        for (u32 dy = 0; dy < rows; dy++) {
+            u32 y = first_y + dy;
+            u32 my = y & native->row_mask;
             if (my >= native->rows) { my %= native->rows; }
-            u32 vy = (u32)ty & 63u;
-            for (u32 dx = 0; dx < 32u; dx++) {
-                s32 tx = (sx >> 3) + (s32)dx;
-                u32 mx = (u32)(tx >> 1) & native->column_mask;
+            u16 *tags = s_stream_tags[layer][y & 15u];
+            u32 base = (layer == 0u ? 28u : 24u) + ((y >> 3) & 2u);
+            for (u32 dx = 0; dx < columns; dx++) {
+                u32 x = first_x + dx;
+                u32 mx = x & native->column_mask;
                 if (mx >= native->columns) { mx %= native->columns; }
                 u32 tile = field_map.tiles[layer][my][mx] & 0x1FFu;
-                if ((tile + 1u) * sizeof(MapTile) > bytes.size) { continue; }
-                const Cell *cell = &tiles[tile].cells[((u32)ty & 1u) * 2u + ((u32)tx & 1u)];
-                u32 vx = (u32)tx & 63u;
-                u32 screenblock = (layer == 0u ? 28u : 24u) + (vy >> 5) * 2u + (vx >> 5);
-                se_mem[screenblock][(vy & 31u) * 32u + (vx & 31u)] = cell_to_gba_se(cell);
+                u16 tag = (u16)(tile | ((y & 16u) << 5));
+                if (tags[x & 31u] == tag || (tile + 1u) * sizeof(MapTile) > bytes.size) {
+                    continue;
+                }
+                tags[x & 31u] = tag;
+                const Cell *cells = tiles[tile].cells;
+                u16 *out = &se_mem[base + ((x >> 4) & 1u)][(y & 15u) * 64u + (x & 15u) * 2u];
+                out[0] = cell_to_gba_se(&cells[0]);
+                out[1] = cell_to_gba_se(&cells[1]);
+                out[32] = cell_to_gba_se(&cells[2]);
+                out[33] = cell_to_gba_se(&cells[3]);
             }
         }
     }

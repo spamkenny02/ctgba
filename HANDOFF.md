@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,15 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Caches des décors et des sprites
+
+Version Linux `1a44b352`, 17 428 848 octets, B2=96 et BD=F0. SHA-256 `1a44b3525dd786879969834d8cb1ad5387af7cb8d025aad1539b610fbc829d55`. Fin EWRAM 0203D124 (11 996 octets disponibles), fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). Coût des caches de 3 072 octets en EWRAM. Aucun ajout de bibliothèque.
+
+Dans la maison de Crono, `python3 tools/bench_field.py build/ct_gba_realgame` mesure 11,87 mises à jour par seconde pendant le dialogue (+43,3 %) et 17,92 en marchant (+63,3 %) dans mGBA par rapport à 5bc5c383. Les positions et les cartes concordent. Les 16 560 comparaisons des tuiles OBJ en cache avec la ROM passent. Les images RGB varient avec les animations. Voir [mesures et limites](ARCHITECTURE.md#caches-du-terrain-dans-1a44b352). Pas de mesure FPGA.
+
+Les deux variantes passent test_realgame.py. Sur 1a44b352, test_audio_clock.py et test_sram_roundtrip.py passent aussi. Le parcours de la fête utilise désormais des coordonnées pour relâcher les directions aux points sensibles à la vitesse.
+Le parcours test_leene_progress.py --canyon depuis le démarrage passe aux touches seules, avec nomination de Marle, tunnel, premier combat et retour au terrain à 61 PV.
 
 ### Audio et fondus sur MiSTer
 

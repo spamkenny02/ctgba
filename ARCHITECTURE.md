@@ -41,3 +41,19 @@ Avec la ROM et l'ELF correspondants dans build, lancer `python3 tools/profile_fi
 3. Avant généralisation, comparer le rendu image par image à état de jeu égal, contrôler les portes animées, la parallaxe, le retour de combat et la reprise après menu. Mesurer les écritures et les mises à jour logiques par seconde en mouvement, puis revérifier la cadence audio. Il reste 15 068 octets d'EWRAM sur cette version.
 
 Aucune dépendance Butano ni cache supplémentaire dans 5bc5c383.
+
+### Caches du terrain dans 1a44b352
+
+Le défilement garde ses coordonnées au pixel. Sur les cartes diffusées progressivement, chaque couche relit au plus 17 × 12 identifiants de métatuiles au lieu de convertir systématiquement 32 × 22 cellules. Une entrée du cache associe les neuf bits de l'identifiant au bit de ligne distinguant les deux moitiés de l'anneau VRAM. Les 32 colonnes et 16 lignes d'entrées par couche occupent 2 048 octets au total. Un changement de tuile déclenche la conversion de ses quatre cellules. Relire les identifiants permet aux scripts de changer la carte sans mouvement de caméra.
+
+Les 128 emplacements OBJ mémorisent chacun les deux adresses ROM de la figure et de la pièce de pose, soit 1 024 octets au total. Un changement de source ou de pose reconstruit les quatre tuiles. Le mouvement, le tri vertical et les changements de palette restent indépendants. Les caches sont invalidés au rechargement du lieu, y compris au retour d'un autre mode vidéo. L'ordonnancement des transferts et la gestion audio sont inchangés.
+
+Pour reproduire les mesures, garder une paire .gba et .elf par variante, puis lancer `python3 tools/bench_field.py build/ct_gba_realgame` avec le préfixe correspondant. Le script compte les changements de `tiles_rest` entre deux VBlank dans mGBA. La fenêtre de marche commence au premier déplacement après le menu de nom. Le temps simulé dépend du nombre de VBlank et de la fréquence GBA, indépendamment de la vitesse du PC.
+
+| Variante | 300 mises à jour au repos | 45 mises à jour en marche |
+|---|---:|---:|
+| 5bc5c383 avant | 2 163 VBlank, 8,28 Hz | 245 VBlank, 10,97 Hz |
+| 91f8b521 décors | 1 545 VBlank, 11,60 Hz | 169 VBlank, 15,90 Hz |
+| 1a44b352 décors et sprites | 1 509 VBlank, 11,87 Hz | 150 VBlank, 17,92 Hz |
+
+Les gains de cadence sont calculés à partir des durées brutes. En marche, les décors apportent 45,0 % puis les sprites 12,7 % supplémentaires. Le gain cumulé atteint 63,3 %. Les positions, le défilement et les blocs de carte 24 à 31 ont les mêmes empreintes pour les trois variantes. Les empreintes RGB et OBJ diffèrent. Les animations et le moment de capture dans la boucle ne sont pas synchronisés entre variantes. Le contrôle indépendant des entrées en cache reconstitue les pixels depuis les données ROM à chaque mesure et les compare à la VRAM. Il valide 14 400 tuiles au repos et 2 160 en marche, sans établir une équivalence visuelle complète.
