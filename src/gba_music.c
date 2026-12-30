@@ -38,6 +38,7 @@ typedef struct MusicTrack {
     u8  active;
     u8  percussion;
     u8  slur;
+    bool slurred;
     u8  instrument;
     IntFade volume;
     IntFade pan;
@@ -242,17 +243,21 @@ static void start_pending_slide(MusicTrack *t)
 
 static void key_on_track(MusicTrack *t)
 {
+    bool retrigger = !t->slur || !t->slurred || !t->env_phase || !t->pcm;
+    t->slurred = t->slur != 0;
     const SoundInstrument *inst = resolve_instrument(t->instrument);
     if (inst == NULL || inst->length == 0u) {
         t->env_phase = 0;
         t->pcm = NULL;
         return;
     }
-    t->pcm         = sound_sample_values + inst->start;
-    t->len_samples = inst->length;
-    t->loop_sample = inst->loop;
-    t->len_q12     = inst->length << 12;
-    t->span_q12    = (inst->loop < inst->length) ? ((inst->length - inst->loop) << 12) : 0u;
+    if (retrigger) {
+        t->pcm         = sound_sample_values + inst->start;
+        t->len_samples = inst->length;
+        t->loop_sample = inst->loop;
+        t->len_q12     = inst->length << 12;
+        t->span_q12    = (inst->loop < inst->length) ? ((inst->length - inst->loop) << 12) : 0u;
+    }
     t->tuning      = inst->tuning;
     t->inst_atk    = inst->attack;
     t->inst_dcy    = inst->decay;
@@ -269,7 +274,7 @@ static void key_on_track(MusicTrack *t)
     t->vib_offset = 0;
     update_track_pitch(t);
 
-    if (!t->slur || t->env_phase == 0) {
+    if (retrigger) {
         t->pos_q12 = 0u;
         t->env_q12 = 0;
         t->env_phase = 1;
@@ -370,6 +375,7 @@ static void advance_track(MusicTrack *t)
         case EVENT_REST: {
             u8 dur = t->fixed_length ? t->fixed_length : e->ticks;
             t->fixed_length = 0;
+            t->slur = 0;
             if (t->env_phase != 0) {
                 t->env_phase = 4;
             }
@@ -444,6 +450,7 @@ static void advance_track(MusicTrack *t)
             break;
         case EVENT_SLUR_ON:
             t->slur = 1;
+            t->slurred = false;
             break;
         case EVENT_SLUR_OFF:
             t->slur = 0;

@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+L'activation du legato réarme désormais l'attaque pour la première note. Les notes suivantes conservent le PCM et l'enveloppe de la voix en cours, même si une commande a sélectionné un autre instrument. Un silence termine le legato. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. La régression ne couvre pas l'écoute du legato.
+
 Le relâchement à pleine amplitude dure maintenant 147 échantillons GBA (8,10 ms), contre 94 (5,18 ms) auparavant. La référence s'éteint en 8 ms à 32 kHz. Le chemin rapide et le chemin de transition utilisent le même décrément. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. Le moment du déclenchement du relâchement reste à vérifier séparément.
 
 Les commandes de glissement de hauteur sont mises en attente jusqu'à la prochaine note ou liaison, comme dans le pilote de référence. Calculer la cible à la réception de la commande utilisait la hauteur de la note précédente. La durée est de `ticks + 1` et le calcul met à jour l'index de note pour le glissement suivant. Build et régression mGBA passent. ROM de 17 432 116 octets, header 0x96/checksum 0xF0 et pile libre de 5 840 octets. La régression ne vérifie pas chaque glissement à l'écoute.
