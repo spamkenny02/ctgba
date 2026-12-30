@@ -159,7 +159,32 @@ def check_canyon(p):
     row = struct.unpack_from("<9H", raw, p.VRAM_BASE + 22 * 2048 + 64)
     assert row[2:6] == (0xE0A0, 0xE0CD, 0xE0CD, 0xE0E8), row
     assert row[7:9] == (0xE0FF, 0xE0FF), row
-    print("[PASS] Natural telepod, black tunnel samples, landing and clean Att. command")
+    # Both rows of the message canvas used to overwrite font tiles in CBB2.
+    # Follow the HP changes without depending on the exact damage rolled.
+    digits = p.VRAM_BASE + 2 * 16384 + 0x73 * 32
+    font = raw[digits:digits + 10 * 32]
+    hp_addr = p.syms["fighters"] + 2
+    hp = p.read_u16(hp_addr, raw)
+    saw_damage = False
+    for turn in range(260):
+        p.gba.tap(ht.BTN_A, hold=25, wait=100)
+        raw = p.snapshot()
+        if framework(p, raw) == "FieldFrameWork":
+            break
+        assert framework(p, raw) == "BattleGfxFrameWork"
+        assert raw[digits:digits + len(font)] == font, f"Digit tiles modified at tap {turn}"
+        if turn == 0:
+            p.gba.screenshot("canyon_target.png")
+        current = p.read_u16(hp_addr, raw)
+        if current < hp:
+            saw_damage = True
+            p.gba.screenshot(f"canyon_hp_{current}.png")
+        hp = current
+    else:
+        raise AssertionError("First battle did not return to Field")
+    assert saw_damage and hp > 0
+    check("return", 0x71)
+    print(f"[PASS] Natural tunnel and battle, clean Att., stable digits, Field return at {hp} HP")
 
 
 if __name__ == "__main__":

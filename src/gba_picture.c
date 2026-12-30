@@ -248,6 +248,20 @@ Tile *tile_at(TileSet *set, u32 tile)
     return &s_scratch_tile[0];
 }
 
+/* The two battle message rows start at offsets 0 and 48. The normal
+ * text base (64) would put row two on the HUD digits at 0x73..0x7C.
+ * Reserve 257..336 in CBB2, after the font and transparent tile 256,
+ * before divider 371 and the map at 384. */
+static inline u32 text_vram_index(const TileSet *set, u32 idx)
+{
+    if (picture.sprite_tiles == &battle_sprite_tiles &&
+        (set == &field_over_tiles || set == &effect_layer_tiles) &&
+        idx < MESSAGE_LOWER - MESSAGE_UPPER + MESSAGE_COLUMNS) {
+        return 257u + idx;
+    }
+    return CT_TEXT_VRAM + idx;
+}
+
 void tiles_changed(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
@@ -277,7 +291,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
             if (set == &menu_front_tiles && (CT_TEXT_VRAM + idx) >= 256u) { continue; }
-            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters[idx]);
         }
     }
     set->version++;
@@ -378,7 +392,7 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
             memset(&s_over_letters[idx], 0, sizeof(Tile));
-            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters[idx]);
         }
         set->version++;
         return;
