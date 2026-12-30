@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+`python tools/test_title_audio.py` reproduit le diagnostic de continuité avec les deux cores locaux. Il exige le même départ sonore et un signal dans chacune des 74 fenêtres de dix images se terminant de f220 à f950. Vérifié sur le build de `f7e4db0` : départ à f155 dans les deux cores et 74 fenêtres valides. Le rapport `build/tests/title_audio.json` contient les niveaux agrégés et l'empreinte de la ROM GBA. Ce contrôle ne compare pas le timbre ni la forme d'onde.
+
 Avec l'écho activé, `test_title_intro.py --pixels` confirme 1 946 phases sans dérive et 1 288 images RGB5 identiques après la mise à plat du pendule.
 
 Le pilote traite les envois vers l'écho, la durée de retard des métadonnées et les fondus de volume et de réinjection. Il utilise une ligne mono 16 bits en EWRAM et redistribue son retour aux deux canaux. Le chemin ARM réutilise les contributions stéréo déjà calculées. Le filtre FIR du DSP et son traitement stéréo restent à reproduire dans le pilote. Sur le titre, aucune fenêtre de dix images se terminant entre f220 et f950 n'est entièrement silencieuse. Build et régression mGBA passent, header 0x96/checksum 0xF0. ROM de 17 433 276 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 5 136 octets.
