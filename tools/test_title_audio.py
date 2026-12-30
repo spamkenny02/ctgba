@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import headless_test as ht
@@ -10,6 +11,38 @@ BASE = Path(__file__).resolve().parent.parent
 WINDOW = 10
 FIRST_WINDOW_END = 220
 LAST_FRAME = 950
+
+
+class StereoEnergy:
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.frames = self.left = self.right = self.cross = 0
+
+    def add(self, left, right):
+        self.frames += 1
+        self.left += left * left
+        self.right += right * right
+        self.cross += left * right
+
+    def report(self, end_frame):
+        frames = max(1, self.frames)
+        total = self.left + self.right
+        return {
+            "end_frame": end_frame,
+            "samples": self.frames * 2,
+            "rms": math.sqrt(total / (2 * frames)),
+            "left_rms": math.sqrt(self.left / frames),
+            "right_rms": math.sqrt(self.right / frames),
+            "stereo_correlation": (
+                self.cross / math.sqrt(self.left * self.right)
+                if self.left and self.right else None
+            ),
+            "side_energy_fraction": (
+                (total - 2 * self.cross) / (2 * total) if total else None
+            ),
+        }
 
 
 def measure(rom, core):
@@ -21,17 +54,30 @@ def measure(rom, core):
         ht.DLL_PATH = previous_core
     first_signal = None
     windows = []
+    energy = StereoEnergy()
+
+    @ht.AUDIO_CB
+    def sample(left, right):
+        energy.add(left, right)
+
+    @ht.AUDIO_BATCH_CB
+    def batch(samples, frames):
+        for i in range(0, frames * 2, 2):
+            energy.add(samples[i], samples[i + 1])
+        return frames
+
     try:
+        player.lib.retro_set_audio_sample(sample)
+        player.lib.retro_set_audio_sample_batch(batch)
         for frame in range(1, FIRST_WINDOW_END - WINDOW + 1):
-            player.audio_sq = player.audio_n = 0
+            energy.clear()
             player.run(1)
-            if first_signal is None and player.audio_sq:
+            if first_signal is None and (energy.left or energy.right):
                 first_signal = frame
         for end in range(FIRST_WINDOW_END, LAST_FRAME + 1, WINDOW):
-            player.audio_sq = player.audio_n = 0
+            energy.clear()
             player.run(WINDOW)
-            windows.append({"end_frame": end, "samples": player.audio_n,
-                            "rms": player.audio_rms()})
+            windows.append(energy.report(end))
     finally:
         player.close()
     return {"first_signal": first_signal, "windows": windows}
