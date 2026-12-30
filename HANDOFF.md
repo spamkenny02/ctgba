@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Un saut vers une fin alternative au dernier passage d'une boucle dépile désormais la boucle, comme dans le pilote de référence. La règle commune s'applique à la lecture et à l'anticipation du relâchement. Le build et la régression mGBA passent. ROM de 17 432 540 octets, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. La régression ne couvre pas toutes les fins alternatives.
+
 Le séquenceur déclenche désormais le relâchement à deux ticks de la fin d'une note non tenue. Il consulte l'événement suivant en partageant les règles de branchement du lecteur, avec une copie de la pile des boucles. Une liaison ou une note sous legato maintient la voix. La recherche est bornée à 64 événements et couvre les sauts déjà pris en charge par le pilote GBA. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. La régression ne mesure pas l'articulation note par note.
 
 L'activation du legato réarme désormais l'attaque pour la première note. Les notes suivantes conservent le PCM et l'enveloppe de la voix en cours, même si une commande a sélectionné un autre instrument. Un silence termine le legato. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. La régression ne couvre pas l'écoute du legato.

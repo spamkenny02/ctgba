@@ -344,8 +344,13 @@ static void follow_track_flow(const SoundEvent *e, u32 *index, MusicLoop *loops,
         }
         break;
     case EVENT_JUMP_ON_PASS:
-        if ((*depth) > 0u && loops[(*depth) - 1u].pass == e->value) {
-            (*index) = e->target;
+        if (*depth > 0u) {
+            const MusicLoop *loop = &loops[*depth - 1u];
+            if (loop->pass == e->value) {
+                /* An alternate ending on the last pass leaves the loop. */
+                if (loop->passes_left == 1u) { --*depth; }
+                *index = e->target;
+            }
         }
         break;
     case EVENT_JUMP:
