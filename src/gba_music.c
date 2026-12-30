@@ -52,7 +52,8 @@ typedef struct MusicTrack {
 
     /* Pitch slide & vibrato */
     s32 slide_step_q8;
-    u8  slide_ticks;
+    u16 slide_ticks, pending_slide_ticks;
+    s8  pending_slide_way;
     s32 base_pitch_q8;
     u8  vib_delay, vib_delay_left;
     u8  vib_rate, vib_timer;
@@ -228,6 +229,17 @@ static void update_track_pitch(MusicTrack *t)
     t->step_q12 = pitch_to_step_q12(p);
 }
 
+static void start_pending_slide(MusicTrack *t)
+{
+    if (!t->pending_slide_way) { return; }
+    t->note = (u8)(t->note + t->pending_slide_way);
+    s32 target_q8 = compute_base_pitch(t, t->note) << 8;
+    t->base_pitch_q8 &= ~255;
+    t->slide_ticks = t->pending_slide_ticks;
+    t->slide_step_q8 = (target_q8 - t->base_pitch_q8) / (s32)t->slide_ticks;
+    t->pending_slide_way = 0;
+}
+
 static void key_on_track(MusicTrack *t)
 {
     const SoundInstrument *inst = resolve_instrument(t->instrument);
@@ -343,12 +355,15 @@ static void advance_track(MusicTrack *t)
                 t->note = (u8)(t->octave + e->value);
             }
             key_on_track(t);
+            t->slide_ticks = 0;
+            start_pending_slide(t);
             t->ticks_left = dur ? dur : 1u;
             return;
         }
         case EVENT_TIE: {
             u8 dur = t->fixed_length ? t->fixed_length : e->ticks;
             t->fixed_length = 0;
+            start_pending_slide(t);
             t->ticks_left = dur ? dur : 1u;
             return;
         }
@@ -388,12 +403,9 @@ static void advance_track(MusicTrack *t)
             update_track_gains(t);
             break;
         case EVENT_SLIDE:
-            if (e->ticks > 0u) {
-                u8 target_note = (u8)(t->note + (s8)e->value);
-                s32 target_p = compute_base_pitch(t, target_note) << 8;
-                t->slide_step_q8 = (target_p - t->base_pitch_q8) / (s32)e->ticks;
-                t->slide_ticks = e->ticks;
-            }
+            /* Apply to the next note or tie, after its base pitch is set. */
+            t->pending_slide_way = (s8)e->value;
+            t->pending_slide_ticks = (u16)e->ticks + 1u;
             break;
         case EVENT_VIBRATO:
             t->vib_delay = e->ticks;

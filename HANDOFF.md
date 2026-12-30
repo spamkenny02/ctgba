@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Les commandes de glissement de hauteur sont mises en attente jusqu'à la prochaine note ou liaison, comme dans le pilote de référence. Calculer la cible à la réception de la commande utilisait la hauteur de la note précédente. La durée est de `ticks + 1` et le calcul met à jour l'index de note pour le glissement suivant. Build et régression mGBA passent. ROM de 17 432 116 octets, header 0x96/checksum 0xF0 et pile libre de 5 840 octets. La régression ne vérifie pas chaque glissement à l'écoute.
+
 L'initialisation des morceaux reconnaît désormais l'événement d'index 0 comme un début de piste valide. Seul `NO_TRACK` marque une piste absente. Elle conserve le volume zéro des métadonnées et initialise l'expression à 255, comme le pilote de référence. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile IWRAM libre de 5 872 octets. Le RMS du titre à f210 reste à 127,4 dans ce test. Ces corrections ne suffisent donc pas à expliquer l'écart de timbre au titre.
 
 La quantification reporte maintenant l'erreur résiduelle de chaque canal vers son échantillon suivant. Six entrées synthétiques signées inférieures à un pas 8 bits conservent leur moyenne sur 256 échantillons, alors qu'un arrondi indépendant les annule. Le résidu est effacé à la saturation, au silence et à l'initialisation. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 872 octets.
