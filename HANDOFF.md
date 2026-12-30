@@ -86,6 +86,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+La conversion PCM16 vers le FIFO 8 bits retranchait deux bits de dynamique supplémentaires et arrondissait systématiquement vers le bas. Le mixeur utilise désormais un décalage de 8 bits avec arrondi symétrique et conserve l'échelle de sortie des effets. Sur les images 155 à 900 du titre, la plage mesurée dans les deux tampons passe de −13…12 à −52…48, sans échantillon aux limites dans les deux versions. Le diagnostic de 600 images après l'entrée naturelle dans Field donne −16…15, sans échantillon aux limites. Ces relevés concernent les tampons, pas une comparaison acoustique à la SNES.
+
+Build et régression `test_realgame.py` passent pour ce changement. ROM de 17 432 100 octets, header 0x96/checksum 0xF0, EWRAM libre de 10 972 octets et pile IWRAM disponible de 5 864 octets.
+
 Sur `c470c10`, le diagnostic mGBA mesure 5 563 RMS entre les images 31 et 60 alors que les deux tampons PCM sont encore à zéro à l'image 60. Le DMA démarrait pendant l'initialisation, avant que l'écran titre appelle le mixeur. Le pilote attend désormais que la première moitié soit remplie avant de lancer le DMA et le timer. La régression impose le silence pendant les 60 premières images, puis vérifie la présence d'un signal au titre.
 
 Build et `tools/test_realgame.py` passent. ROM de 17 432 068 octets, header 0x96/checksum 0xF0, EWRAM libre de 10 972 octets et pile IWRAM disponible de 5 896 octets. Ces mesures établissent la correction du bruit au démarrage. La distorsion pendant la lecture et la fidélité à la SNES restent à mesurer.

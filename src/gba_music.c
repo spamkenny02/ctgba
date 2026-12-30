@@ -6,7 +6,7 @@
  *   - Exact 5.25 ms step timing (18,157 * 0.00525 = 95.324 samples/step via accumulator)
  *   - Fixed-point fades for volume, pan, and tempo
  *   - Pitch slides, vibrato, slur, envelope overrides (ADSR), and JUMP_ON_PASS
- *   - Soft saturation limiting so 8-voice chords stay clean and warm
+ *   - Rounded conversion to signed 8-bit Direct Sound samples
  */
 #include "gba_platform.h"
 #include "data/sound_tables.h"
@@ -586,15 +586,18 @@ void gba_music_pause(bool pause)
     s_paused = pause;
 }
 
-static inline s32 soft_limit(s32 x)
+static inline s8 quantize_sample(s32 accumulator)
 {
+    /* A 16-bit PCM voice at unity gain spans the 8-bit FIFO range.
+     * Round around zero to avoid the DC bias of a signed truncating shift. */
+    s32 x = (accumulator + 128 - (accumulator < 0)) >> 8;
     if (x > 127) {
         return 127;
     }
     if (x < -128) {
         return -128;
     }
-    return x;
+    return (s8)x;
 }
 
 
@@ -735,12 +738,12 @@ void gba_music_mix_frame(void)
                     w = (s_sfx_lfsr & 1u) ? 36 : -36;
                 }
                 s32 sv = (w * (s32)s_sfx.vol) >> 7;
-                acc_l += (sv << 10);
-                acc_r += (sv << 10);
+                acc_l += sv * 256;
+                acc_r += sv * 256;
             }
 
-            out_l[offset + n] = (s8)soft_limit(acc_l >> 10);
-            out_r[offset + n] = (s8)soft_limit(acc_r >> 10);
+            out_l[offset + n] = quantize_sample(acc_l);
+            out_r[offset + n] = quantize_sample(acc_r);
         }
         offset += count;
         u32 elapsed = count * 1000u;
