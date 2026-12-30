@@ -84,6 +84,12 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Démarrage du DMA audio
+
+Sur `c470c10`, le diagnostic mGBA mesure 5 563 RMS entre les images 31 et 60 alors que les deux tampons PCM sont encore à zéro à l'image 60. Le DMA démarrait pendant l'initialisation, avant que l'écran titre appelle le mixeur. Le pilote attend désormais que la première moitié soit remplie avant de lancer le DMA et le timer. La régression impose le silence pendant les 60 premières images, puis vérifie la présence d'un signal au titre.
+
+Build et `tools/test_realgame.py` passent. ROM de 17 432 068 octets, header 0x96/checksum 0xF0, EWRAM libre de 10 972 octets et pile IWRAM disponible de 5 896 octets. Ces mesures établissent la correction du bruit au démarrage. La distorsion pendant la lecture et la fidélité à la SNES restent à mesurer.
+
 ### Dernière passation
 
 - **Correctifs ciblés sur défauts observés en progression naturelle (`17 432 116 B`, `0 B` RAM ajoutée)** :

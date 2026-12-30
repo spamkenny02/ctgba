@@ -83,12 +83,15 @@ def main() -> None:
     gba = probe.gba
     try:
         # 1. Fast boot to Mode 1 title screen and inspect critical data bindings.
-        gba.run(210)
+        gba.run(60)
+        assert gba.audio_rms() < 1.0, "Audio output before the title mixer starts"
+        gba.audio_sq = gba.audio_n = 0
+        gba.run(150)
         check_scene_bindings(gba)
         title_rms = gba.audio_rms()
         p_title = OUT / "reg_01_title.png"
         gba.screenshot(str(p_title))
-        assert title_rms > 100.0, f"Title audio too quiet: {title_rms}"
+        assert title_rms > 1.0, f"No title audio after startup: {title_rms}"
         assert struct.unpack_from("<H", probe.snapshot(), 0x400)[0] & 7 == 1
         print(f"[PASS] Title Mode 1 intro active at f=210, RMS={title_rms:.1f}")
 

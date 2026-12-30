@@ -547,9 +547,10 @@ void gba_music_init(void)
 
     REG_TM0CNT = 0;
     REG_TM0D   = MUSIC_TM0_RELOAD;
-    REG_TM0CNT = TM_ENABLE;
-
-    restart_dma_ring();
+    REG_DMA1CNT = 0;
+    REG_DMA2CNT = 0;
+    /* The first mixer call fills half 0. Start reading it on the next
+     * call, while the producer fills half 1. Boot can take many frames. */
 }
 
 void gba_music_play(u8 song_id)
@@ -681,7 +682,10 @@ IWRAM_CODE
 void gba_music_mix_frame(void)
 {
     s_half ^= 1u;
-    if (!s_half) { restart_dma_ring(); }
+    if (!s_half) {
+        restart_dma_ring();
+        if (!(REG_TM0CNT & TM_ENABLE)) { REG_TM0CNT = TM_ENABLE; }
+    }
     s8 *out_l = &s_buf_l[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     s8 *out_r = &s_buf_r[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     if (!s_playing || s_paused) {
