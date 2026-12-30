@@ -112,3 +112,11 @@ done
 `python3 tools/bench_field.py build/ct_gba_realgame --series` mesure les trois parcours avec cinq délais de départ. Le rapport cumule les intervalles en VBlank et donne la médiane et le 95e centile au rang supérieur. Le nombre de signatures regroupe le trajet, le défilement et les cartes. Une seule signature par scénario permet ensuite de comparer ces empreintes entre variantes.
 
 Sur 3c933a00, les couples médiane et 95e centile sont 2 et 2 en dialogue, 1 et 2 en marche dans la maison, 2 et 3 à la fête. La cadence globale est respectivement de 29,864, 44,499 et 26,770 mises à jour par seconde. Sur 600 lectures à phase fixe du dialogue, 300 adresses appartiennent au BIOS à 0x01F8, 169 à gba_field_stream_layers et 120 à main. Le registre de retour pointe vers FieldScreenShow lors de l’unique échantillon de memcpy et vers FieldLinesShow pour les deux de memset. L’échantillonnage à phase fixe ne mesure pas les pourcentages de temps CPU et ne garantit pas de voir les interruptions courtes.
+
+### Défilement par bandes
+
+Chaque couche garde sa propre fenêtre de métatuiles avant réduction modulo 32. Le défilement au pixel est toujours publié. Une fenêtre inchangée n'exige aucune relecture des métatuiles. En mouvement, la routine traite les lignes et colonnes entrantes. Une fenêtre de 16 ou 17 colonnes ne peut découvrir deux bandes horizontales disjointes sur la même ligne.
+
+Le lien GBA intercepte MapSetTile, MapCopyBlock, MapLayersLoad et MapTreasuresPlane. Après ces écritures, le prochain affichage examine à nouveau les deux fenêtres complètes, même à caméra fixe. Si le moteur amont ajoute un chemin d'écriture dans field_map.tiles, il faudra l'inclure dans ce mécanisme. Les petites cartes chargées intégralement gardent leur chemin de dessin existant.
+
+Le test de géométrie sur PC se lance avec `cc -O2 -Wall -fsanitize=undefined -Iinclude tools/test_stream_window.c -o build/test_stream_window` puis `build/test_stream_window`. Il vérifie la différence exacte entre deux rectangles, les origines négatives, les sauts et les invalidations. Il ne simule pas les scripts du jeu.

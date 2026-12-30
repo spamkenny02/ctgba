@@ -1,6 +1,6 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-[Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
@@ -66,6 +66,20 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Défilement par bandes
+
+ROM Linux `62bbb0b9`, 17 428 704 octets, B2=96 et BD=F0. SHA-256 `62bbb0b949b633259567cbe99ba5f3660d67aef000c83074a9fff02ce5f65177`. Fin EWRAM 0203D144 (11 964 octets disponibles), IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). La reconstruction à froid de 3c933a00 a reproduit la ROM de départ octet pour octet.
+
+| Mesure mGBA, cinq essais | Avant | Après | Gain | Médiane / p95 après, en VBlank |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 29,86 | 53,97 | +80,7 % | 1 / 2 |
+| Marche maison | 44,50 | 55,99 | +25,8 % | 1 / 2 |
+| Marche fête | 26,77 | 28,65 | +7,0 % | 2 / 3 |
+
+Cadences en mises à jour/s. Mesures avec `tools/bench_field.py --series`. Pour la marche à la maison, les départs à 15 et 20 VBlank se heurtent à un personnage sur la variante. Les mesures comparées utilisent donc 0, 1, 2, 5 et 10 VBlank sur les deux ROM. Les deux autres scénarios gardent 0, 5, 10, 15 et 20. Les positions, le défilement et les cartes concordent. Les 87 320 contrôles OBJ passent, les empreintes des animations varient. Le test sur PC valide 158 112 cas géométriques. Les tests realgame, audio_clock et sram_roundtrip passent. Aucune mesure FPGA.
+
+Depuis le titre, le parcours par commandes traverse le tunnel, gagne le premier combat du canyon et revient au terrain avec 61 PV. Les captures de la maison, de la fête et du canyon ont été contrôlées. Restent à isoler les modifications de décor à caméra fixe et le retour de menu.
 
 ### Sprites du terrain sur GBA
 

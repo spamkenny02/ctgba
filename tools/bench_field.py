@@ -125,7 +125,7 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path, help="ROM and ELF path without extension")
     parser.add_argument("--square", action="store_true", help="Walk north at Leene Square only")
     parser.add_argument("--delay", type=int, default=0, help="Extra VBlanks before sampling or walking")
-    parser.add_argument("--series", action="store_true", help="Five starts per scene, 0 to 20 VBlanks apart")
+    parser.add_argument("--series", action="store_true", help="Five matched starts per scene")
     args = parser.parse_args()
     if args.series:
         if args.square or args.delay:
@@ -134,7 +134,9 @@ if __name__ == "__main__":
         for scene, walk, square in (("idle", False, False), ("walk", True, False), ("square", True, True)):
             durations = []
             paths = set()
-            for delay in range(0, 21, 5):
+            # Later starts can put the moving NPC directly in the exit path.
+            delays = (0, 1, 2, 5, 10) if scene == "walk" else (0, 5, 10, 15, 20)
+            for delay in delays:
                 print(f"Delay {delay}", flush=True)
                 samples, path = measure(args.build, walk, square, delay)
                 durations.extend(samples)

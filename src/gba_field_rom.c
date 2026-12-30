@@ -4,6 +4,7 @@
  * Uses the exact FIRST = 0x100 sheet layout from native/ct tile_graphics_load.c.
  */
 #include "gba_field_rom.h"
+#include "gba_stream_window.h"
 #include "field/field_map.h"
 #include <string.h>
 #include <tonc.h>
@@ -13,6 +14,45 @@ static u16 s_stream_place = 0xFFFFu;
  * streaming margin. Fold the 32-row VRAM ring in half and tag bit 4 of Y.
  * A collision forces a rewrite, never a false hit. */
 static EWRAM_BSS u16 s_stream_tags[2][16][32];
+static StreamWindow s_window[2];
+
+static void forget_windows(void)
+{
+    memset(s_window, 0, sizeof(s_window));
+}
+
+/* All writers to field_map.tiles in the native field engine. After a
+ * script edit, recheck both visible windows against the existing tags.
+ * A map reload also resets the tags in gba_field_load_place. */
+void __real_MapSetTile(unsigned layer, TileSpot tile, u16 number);
+void __real_MapCopyBlock(const MapCopy *copy);
+void __real_MapLayersLoad(void);
+void __real_MapTreasuresPlane(void);
+
+void __wrap_MapSetTile(unsigned layer, TileSpot tile, u16 number)
+{
+    __real_MapSetTile(layer, tile, number);
+    forget_windows();
+}
+
+void __wrap_MapCopyBlock(const MapCopy *copy)
+{
+    __real_MapCopyBlock(copy);
+    forget_windows();
+}
+
+void __wrap_MapLayersLoad(void)
+{
+    __real_MapLayersLoad();
+    forget_windows();
+}
+
+void __wrap_MapTreasuresPlane(void)
+{
+    __real_MapTreasuresPlane();
+    forget_windows();
+}
+
 static bool s_bg1_front = false;
 
 bool gba_field_bg1_front(void)
@@ -62,6 +102,7 @@ static void build_layer_64x64(u16 *out, u32 l_start, u32 lw, u32 lh, const MapTi
 
 bool gba_field_load_place(u16 place_id, GbaLoadedPlace *out)
 {
+    forget_windows();
     memset(s_stream_tags, 0xff, sizeof(s_stream_tags));
     s_stream_place = 0xFFFFu;
     if (place_id >= PLACES || place_records == NULL || place_layouts == NULL) {
@@ -196,19 +237,22 @@ void gba_field_stream_layers(u16 place_id, s16 camera_x, s16 camera_y)
         s32 sx = camera_x + MapLayerX(native) - MapLayerX(&field_map.layers[0]);
         s32 sy = camera_y + MapLayerY(native) - MapLayerY(&field_map.layers[0]);
         gba_video_set_scroll(layer, (s16)sx, (s16)sy);
-        /* Recheck the live IDs even at rest for doors and scripted edits.
-         * Aligned 2x2 groups never straddle a 32x32 screenblock. */
-        const u32 first_x = (u32)(sx >> 4), first_y = (u32)(sy >> 4);
-        const u32 columns = 16u + (((u32)sx >> 3) & 1u);
-        const u32 rows = 11u + (((u32)sy >> 3) & 1u);
-        for (u32 dy = 0; dy < rows; dy++) {
-            u32 y = first_y + dy;
+        StreamWindow now = stream_window(sx, sy);
+        StreamWindow old = s_window[layer];
+        if (now.left == old.left && now.top == old.top &&
+            now.right == old.right && now.bottom == old.bottom) { continue; }
+        s_window[layer] = now;
+        for (int row = now.top; row < now.bottom; ++row) {
+            int begin = now.left, end = now.right;
+            stream_strip(old, row, &begin, &end);
+            if (begin >= end) { continue; }
+            u32 y = (u32)row;
             u32 my = y & native->row_mask;
             if (my >= native->rows) { my %= native->rows; }
             u16 *tags = s_stream_tags[layer][y & 15u];
             u32 base = (layer == 0u ? 28u : 24u) + ((y >> 3) & 2u);
-            for (u32 dx = 0; dx < columns; dx++) {
-                u32 x = first_x + dx;
+            for (int column = begin; column < end; ++column) {
+                u32 x = (u32)column;
                 u32 mx = x & native->column_mask;
                 if (mx >= native->columns) { mx %= native->columns; }
                 u32 tile = field_map.tiles[layer][my][mx] & 0x1FFu;
