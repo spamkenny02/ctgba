@@ -237,8 +237,37 @@ static u32 tilemap_sbb(const TileMap *map)
     return 0u;
 }
 
+/* MenuFigureTilesSend builds one tile at a time through tile_at, then
+ * calls tiles_changed. Keep the 512 common OBJ tiles intact. Each hero
+ * needs at most eight 16x16 parts, the two extra slots can use 24. */
+static u16 pending_menu_tile;
+
+static unsigned menu_obj_index(unsigned logical)
+{
+    unsigned slot = (logical - 512u) / 256u;
+    unsigned offset = logical & 255u;
+    if (slot < 7u && offset < 32u) { return 512u + slot * 32u + offset; }
+    if (slot >= 7u && slot < 9u && offset < 96u) {
+        return 736u + (slot - 7u) * 96u + offset;
+    }
+    return 1024u;
+}
+
+static void flush_menu_tile(void)
+{
+    if (pending_menu_tile) {
+        write_tile_vram_4bpp(4u, pending_menu_tile, &s_scratch_tile[3]);
+        pending_menu_tile = 0;
+    }
+}
+
 Tile *tile_at(TileSet *set, u32 tile)
 {
+    if (set == &menu_sprite_tiles && tile >= 512u) {
+        flush_menu_tile();
+        pending_menu_tile = (u16)menu_obj_index(tile);
+        return &s_scratch_tile[3];
+    }
     if (set == &menu_front_tiles) {
         u32 mapped = 0u;
         if (menu_front_remap_tile(tile, &mapped)) {
@@ -272,6 +301,7 @@ static inline u32 text_vram_index(const TileSet *set, u32 idx)
 void tiles_changed(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
+    if (set == &menu_sprite_tiles) { flush_menu_tile(); }
     if (set == &battle_sprite_tiles && first >= FIGURE_TILES) {
         u32 slot = (first - FIGURE_TILES) / FIGURE_ROOM;
         if (slot < FIGHTERS * FIGURE_ROOMS) {
@@ -581,8 +611,8 @@ static void flush_sprites_oam(void)
         Sprite adjusted = picture.sprites[i];
         if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
             if (item_targets()) {
-                adjusted.x -= 120;
-                adjusted.y -= 88;
+                adjusted.x -= adjusted.tile >= 512u ? 80 : 120;
+                adjusted.y -= adjusted.tile >= 512u ? 72 : 88;
             } else if (adjusted.y >= 80) {
                 adjusted.y -= 48 + bag_scroll_pixels();
             }
@@ -609,6 +639,16 @@ static void flush_sprites_oam(void)
         u16 pb = (u16)(sp->palette & 15u);
         unsigned px = sp->large ? picture.sprite_large : picture.sprite_small;
         u16 obj_tile = sp->tile;
+        if (picture.sprite_tiles == &menu_sprite_tiles && obj_tile >= 512u) {
+            obj_tile = (u16)menu_obj_index(obj_tile);
+            if (obj_tile >= 1024u) { continue; }
+            if (sp->palette == 16u) {
+                pb = 7u;
+                for (unsigned c = 0; c < 16; ++c) {
+                    pal_obj_mem[7 * 16 + c] = picture.more_colours[8 * 16 + c];
+                }
+            }
+        }
         bool packed = false;
         if (picture.sprite_tiles == &battle_sprite_tiles &&
             (obj_tile < BATTLE_COMMON_TILES || obj_tile >= FIGURE_TILES) &&
@@ -760,6 +800,7 @@ void picture_send(void)
      * menu_question_open is true. Clear that rect here while closed. */
     if (picture.sprite_tiles == &menu_sprite_tiles) {
         extern bool menu_question_open;
+        for (unsigned i = 0; i < 128; ++i) { pal_obj_mem[128 + i] = picture.more_colours[i]; }
         if (menu_screen == 2u) {
             /* The native help window and header use the same scanlines
              * with different scroll values. Keep the header unobstructed. */

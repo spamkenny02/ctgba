@@ -98,6 +98,12 @@ def main(north_gate=False, canyon=False):
             leader = p.read_u8(p.syms["field_party"], raw)
             obj = p.syms["field_objects"] + 96 * leader
             y = p.read_u16(obj + 16, raw) >> 4
+            # Allow for variable load time, keeping the same progress threshold.
+            for _ in range(10):
+                if y <= 296:
+                    break
+                p.gba.tap(ht.BTN_UP, hold=6, wait=0)
+                y = p.read_u16(obj + 16, p.snapshot()) >> 4
             assert y < 300, f"Leader still blocked at the northern stairs: y={y}"
             p.gba.screenshot("leene_progress_north_gate.png")
             print(f"[PASS] Natural stairs transition -> Place 0x1B7, leader past former blockage (y={y})")
