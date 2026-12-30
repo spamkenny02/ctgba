@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Dernière validation et sauvegardes avant et après Yakra](#victoire-contre-yakra)
+[Retour de Marle en 1000 AD](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,10 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Retour de Marle en 1000 AD
+
+Sur le build Linux d3b9e71ce7d9c370da76251192fd12a1bb9881fe73905efe39420f3147154eaf, 17 427 448 octets, en-tête B2=96 et BD=F0, EWRAM 0203C524 (15 068 libres), IWRAM 0300615C (7 588 libres). realgame, SRAM integrity, roundtrip et Leene --canyon réussis. `python3 tools/test_marle_return.py --canyon build/savcanyonback.sav` réussi. Démarrage à froid et touches seules, deux rencontres en 0x70, portail 0x71, show_flight puis téléporteur en 0x08. Les dialogues des deux scènes cadrent le groupe dans la moitié supérieure (mc3.png et mc4.png). Après le départ de Lucca, story[0] = 39, groupe Crono et Marle. Suite aux touches par 0x1B7 et 0x05, puis World 0 et sauvegarde « We're Back! » devant la fête. Redémarrage à froid contrôlé avec build/sav1000marle.sav, CRC 7C7DAC1F, 4 548 G et 5 Toniques, mc9.png. Pas de diagnostic forcé. Copie MiSTer CTGBA_Marle_d3b9e71c.gba vérifiée par SHA-256, sans changer le cœur actif.
 
 ### Réapparition de Marle à Guardia
 

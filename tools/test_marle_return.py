@@ -44,9 +44,50 @@ def castle(p):
     print("[PASS] Marle visible and reunited in Guardia")
 
 
+def canyon(p):
+    play(p, "u74 a30 590")
+    field(p, "canyon", 0x70)
+    play(p, "u710 l875 u1050")
+    assert fw(p, p.snapshot()) == "BattleGfxFrameWork"
+    play(p, "A95")
+    field(p, "ladder", 0x70)
+    play(p, "l336 u880 r470 u740 d192 r287 u860 1250")
+    assert fw(p, p.snapshot()) == "BattleGfxFrameWork"
+    for _ in range(400):
+        play(p, "a25")
+        if fw(p, p.snapshot()) == "FieldFrameWork":
+            break
+        play(p, "100")
+        if fw(p, p.snapshot()) == "FieldFrameWork":
+            break
+    field(p, "bridge", 0x70)
+    play(p, "A4 u570 r1100 d92 r764 d716 r1060 980")
+    field(p, "gate", 0x71)
+    flight = False
+    for _ in range(220):
+        play(p, "A1")
+        raw = p.snapshot()
+        current = fw(p, raw)
+        if current == "show_flight" and not flight and sum(p.gba.last_rgb) > 0:
+            flight = True
+            p.gba.screenshot("return_flight.png")
+        if flight and current == "FieldFrameWork" and p.read_u16(p.syms["s_last_place"], raw) == 8:
+            break
+    assert flight, "Return tunnel not displayed"
+    play(p, "500 A18 560")
+    raw = field(p, "telepod", 8)
+    assert p.read_u8(p.syms["game"] + 1248, raw) == 36
+    play(p, "A47")
+    raw = field(p, "escort", 8)
+    assert p.read_u8(p.syms["game"] + 1248, raw) == 39
+    assert p.read_bytes(p.syms["field_party"], 3, raw) == bytes([3, 4, 255])
+    print("[PASS] Return to the fair with Marle")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("save", type=Path)
+    parser.add_argument("--canyon", action="store_true", help="start from savcanyonback.sav")
     args = parser.parse_args()
     p = GbaProbe()
     try:
@@ -56,7 +97,10 @@ def main():
         set_sram(p.gba, data)
         play(p, "160 d10 30 a10 600")
         assert fw(p, p.snapshot()) == "WorldFrameWork"
-        castle(p)
+        if args.canyon:
+            canyon(p)
+        else:
+            castle(p)
     finally:
         p.close()
 

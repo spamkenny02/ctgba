@@ -130,6 +130,14 @@ static void sync_real_field_sprites(u16 frame)
             break;
         }
     }
+    /* During the trip home Lucca and Marle stand up to 49 pixels
+     * below Crono. Frame the group in the 80 lines above the text. */
+    if (found_leader && !field_party.player_control &&
+        dialogue.step != DIALOGUE_NONE && dialogue.place != 0u &&
+        ((s_last_place == 0x71u && game.story[0] == 33u) ||
+         (s_last_place == 8u && game.story[0] == 36u))) {
+        cam_y += GBA_SCREEN_HEIGHT / 2 - 32;
+    }
     s16 max_x = (s16)s_place_cache.width_px - GBA_SCREEN_WIDTH;
     s16 max_y = (s16)s_place_cache.height_px - GBA_SCREEN_HEIGHT;
     if (max_x < 0) { max_x = 0; }
