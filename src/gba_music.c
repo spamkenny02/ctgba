@@ -43,6 +43,8 @@ typedef struct MusicTrack {
     u8  instrument;
     IntFade volume;
     IntFade pan;
+    s16 pan_loop_level, pan_loop_step;
+    u16 pan_loop_period, pan_loop_left;
     u8  expression;
     u8  octave;
     s8  transpose;
@@ -194,7 +196,7 @@ static void update_track_gains(MusicTrack *t)
     vol = (vol * (s32)s_song_vol) >> 8;
     vol = (vol * (s32)s_master_vol) >> 7;
 
-    s32 right = fade_val(&t->pan);
+    s32 right = fade_val(&t->pan) + (t->pan_loop_level >> 8);
     if (right < 0)   { right = 0; }
     if (right > 255) { right = 255; }
     s32 left = 255 - right;
@@ -292,6 +294,15 @@ static void key_on_track(MusicTrack *t)
 static void step_track_modulation(MusicTrack *t)
 {
     bool vol_dirty = fade_tick(&t->volume) | fade_tick(&t->pan);
+    if (t->pan_loop_left) {
+        s32 before = t->pan_loop_level >> 8;
+        t->pan_loop_level = (s16)(t->pan_loop_level + t->pan_loop_step);
+        vol_dirty |= (t->pan_loop_level >> 8) != before;
+        if (--t->pan_loop_left == 0) {
+            t->pan_loop_left = t->pan_loop_period;
+            t->pan_loop_step = (s16)-t->pan_loop_step;
+        }
+    }
     if (vol_dirty) {
         update_track_gains(t);
     }
@@ -484,6 +495,25 @@ static void advance_track(MusicTrack *t)
             break;
         case EVENT_PAN_FADE:
             fade_start(&t->pan, e->value, e->ticks);
+            update_track_gains(t);
+            break;
+        case EVENT_PAN_LOOP: {
+            s32 depth = (s8)e->value;
+            unsigned period = ((unsigned)e->ticks + 1u) & ~1u;
+            if (!period) { period = 2; }
+            s32 distance = depth < 0 ? -depth - 1 : depth;
+            s32 step = period == 256 ? distance : distance * 256 / (s32)(period / 2);
+            if (!step && period != 256) { step = 1; }
+            t->pan_loop_level = 0;
+            t->pan_loop_step = (s16)(depth < 0 ? -step : step);
+            t->pan_loop_period = (u16)period;
+            t->pan_loop_left = depth ? (u16)(period / 2) : 0;
+            update_track_gains(t);
+            break;
+        }
+        case EVENT_PAN_LOOP_OFF:
+            t->pan_loop_left = 0;
+            t->pan_loop_level = 0;
             update_track_gains(t);
             break;
         case EVENT_SLIDE:

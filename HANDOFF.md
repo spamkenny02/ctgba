@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le pilote traite maintenant les oscillations de panoramique avec départ depuis le centre relatif de la piste, inversion périodique et retour au panoramique de base à l'arrêt. Build et régression mGBA passent. Le test audio confirme le départ à f155 et 74 fenêtres avec signal. Un relevé direct des phases GBA confirme 1 946 images sans dérive. La part médiane de l'énergie latérale passe de 7,0 % à 22,2 %, contre 12,6 % sur SNES. La commande manquante est prise en charge mais la largeur dépasse désormais la référence dans cette mesure. EWRAM libre de 2 256 octets et pile IWRAM libre de 5 072 octets.
+
 Le rapport `title_audio.json` mesure aussi les RMS gauche/droite, la corrélation non centrée et la fraction d'énergie latérale `(L−R)² / (2 × (L²+R²))`. Sur les 74 fenêtres, la médiane de cette fraction est de 7,0 % côté GBA et 12,6 % côté SNES. La différence indique un écart de largeur stéréo dans cet intervalle. Elle ne permet pas d'en attribuer la cause au seul écho mono. Le test de continuité passe encore avec les nouveaux compteurs.
 
 `python tools/test_title_audio.py` reproduit le diagnostic de continuité avec les deux cores locaux. Il exige le même départ sonore et un signal dans chacune des 74 fenêtres de dix images se terminant de f220 à f950. Vérifié sur le build de `f7e4db0` : départ à f155 dans les deux cores et 74 fenêtres valides. Le rapport `build/tests/title_audio.json` contient les niveaux agrégés et l'empreinte de la ROM GBA. Ce contrôle ne compare pas le timbre ni la forme d'onde.
