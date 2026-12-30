@@ -67,8 +67,26 @@ bool controls_can_change(void) { return false; }
 bool language_may_change(void) { return false; }
 void language_change(bool to_japanese) { (void)to_japanese; }
 void language_name_given(unsigned character) { (void)character; }
-void language_names_begin(void) {}
-void language_names_fit(void) {}
+void language_names_begin(Game *of)
+{
+    static const u8 k_default_names[NAMES][NAME_LETTERS] = {
+        { 0xA2, 0xCB, 0xC8, 0xC7, 0xC8, 0x00 }, /* Crono */
+        { 0xAC, 0xBA, 0xCB, 0xC5, 0xBE, 0x00 }, /* Marle */
+        { 0xAB, 0xCE, 0xBC, 0xBC, 0xBA, 0x00 }, /* Lucca */
+        { 0xB1, 0xC8, 0xBB, 0xC8, 0x00, 0x00 }, /* Robo  */
+        { 0xA5, 0xCB, 0xC8, 0xC0, 0x00, 0x00 }, /* Frog  */
+        { 0xA0, 0xD2, 0xC5, 0xBA, 0x00, 0x00 }, /* Ayla  */
+        { 0xAC, 0xBA, 0xC0, 0xCE, 0xCC, 0x00 }, /* Magus */
+        { 0xA4, 0xC9, 0xC8, 0xBC, 0xC1, 0x00 }, /* Epoch */
+    };
+    if (of == NULL) {
+        return;
+    }
+    memcpy(of->names, k_default_names, sizeof(of->names));
+    memset(of->other_names, 0, sizeof(of->other_names));
+    of->names_japanese = false;
+}
+void language_names_fit(Game *of) { (void)of; }
 
 /* Touch/keyboard stubs (GBA has physical buttons only) */
 bool touch_shows(void) { return false; }

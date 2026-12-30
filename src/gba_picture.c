@@ -412,12 +412,15 @@ void map_put(TileMap *map, u32 x, u32 y, Cell cell)
 {
     if (map == NULL) { return; }
     if (map == &field_maps[LAYER_3] && x < 32u &&
-        y >= FIELD_BATTLE_ROWS + 1u && y < FIELD_BATTLE_ROWS + 7u &&
-        cell.tile >= FIELD_OVER_LETTERS && cell.tile < FIELD_OVER_LETTERS + 256u) {
-        Cell packed = cell;
-        packed.tile -= FIELD_OVER_LETTERS;
-        packed.palette = cell.palette == 3u ? 15u : 14u;
-        s_battle_window_text[y - FIELD_BATTLE_ROWS - 1u][x] = gba_cell_se(&packed, 0u);
+        y >= FIELD_BATTLE_ROWS + 1u && y < FIELD_BATTLE_ROWS + 7u) {
+        if (cell.tile >= FIELD_OVER_LETTERS && cell.tile < FIELD_OVER_LETTERS + 256u) {
+            Cell packed = cell;
+            packed.tile -= FIELD_OVER_LETTERS;
+            packed.palette = cell.palette == 3u ? 15u : 14u;
+            s_battle_window_text[y - FIELD_BATTLE_ROWS - 1u][x] = gba_cell_se(&packed, 0u);
+        } else {
+            s_battle_window_text[y - FIELD_BATTLE_ROWS - 1u][x] = (u16)(14u << 12);
+        }
         map->version++;
         return;
     }

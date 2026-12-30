@@ -24,6 +24,7 @@ extern void gba_music_init(void);
 extern void gba_music_mix_frame(void);
 extern bool gba_run_title_screen(void);
 extern Flow GameMain(void);
+extern void FieldFrameWork(void);
 extern void MenuFrameWork(void);
 extern void WorldFrameWork(void);
 extern void BattleGfxFrameWork(void);
@@ -409,7 +410,18 @@ int main(void)
                             cur_fw == WorldFrameWork ||
                             cur_fw == BattleGfxFrameWork ||
                             cur_fw == SceneFrameWork);
-        if (in_pic_mode) {
+        bool in_tunnel_mode = (cur_fw != NULL && cur_fw != FieldFrameWork && !in_pic_mode);
+        if (in_tunnel_mode) {
+            if (cur_fw != last_fw) {
+                if (s_warp_hblank_on) {
+                    irq_disable(II_HBLANK);
+                    s_warp_hblank_on = false;
+                }
+                hide_all_oam();
+                gba_ui_clear();
+                gba_video_set_brightness(0);
+            }
+        } else if (in_pic_mode) {
             if (cur_fw != last_fw) {
                 hide_all_oam();
                 gba_ui_clear();
@@ -471,10 +483,7 @@ int main(void)
                 REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 2 : 1);
                 REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
             }
-            bool left_pic_mode = (last_fw == MenuFrameWork ||
-                                  last_fw == WorldFrameWork ||
-                                  last_fw == BattleGfxFrameWork ||
-                                  last_fw == SceneFrameWork);
+            bool left_pic_mode = (last_fw != NULL && last_fw != FieldFrameWork);
             if (left_pic_mode || game.arrival.place != s_last_place) {
                 if (left_pic_mode) {
                     gba_ui_init();

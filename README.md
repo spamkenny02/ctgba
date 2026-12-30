@@ -113,5 +113,7 @@ Le portail temporel de `Place 8` (`obj[27/28]`, `priority=0`) est désormais cor
 * **Menus (`f8354ab`)** : les 6 panneaux de `MENU_MAIN` (`Equip`, `Item`, `Tech`, `Settings`, `Order`, `Save`) navigués sans crash ; indices `BG2 >= 384` masqués pour supprimer les barres verticales des slots vides de `MENU_SAVE`.
 
 ## Prochaines étapes
+* Re-vérifier visuellement sur la ROM `17 432 116 B` le nettoyage `s_battle_window_text` (combat réel sans résidu `Att. mp`), les noms par défaut (`Crono`) en combat/dialogue et l'extinction propre de `tunnel_frame_work` (`Place 8 → Place 0x71`).
+* Implémenter si besoin le rendu Mode 7/fenêtre de `tunnel_picture.c` (`show_flight`) et investiguer la priorité `prio=3` transitoire à l'atterrissage en `Place 0x71` ainsi que les chiffres `HP/MP` roulants en combat.
 * Poursuivre la progression naturelle en `600 AD` (`Place 113 → Place 112 → World 600 AD → Truce Village → Guardia Castle 600 AD → Manoria Cathedral → Yakra`).
 * Vérifier `SceneTitle` et les autres scènes/effets (`SCENE_WARP` en transition naturelle).
