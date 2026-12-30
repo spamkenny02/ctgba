@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+L'horloge du séquenceur conservait une période nominale de 5,25 ms mais perdait la fraction d'échantillon à chaque tick. Elle attendait donc toujours 96 échantillons. Le compteur signé reporte désormais le dépassement fractionnaire et alterne entre 95 et 96 échantillons. Sur 100 000 ticks, la simulation arithmétique donne 3,717 s de retard avant correction et environ 0,5 ms d'avance après. Le build et la régression mGBA passent. ROM de 17 432 036 octets, header 0x96/checksum 0xF0 et pile IWRAM disponible de 5 928 octets. L'ancien test d'identité PCM ne constitue plus une référence pour les changements intentionnels de cadence et de quantification.
+
 La conversion PCM16 vers le FIFO 8 bits retranchait deux bits de dynamique supplémentaires et arrondissait systématiquement vers le bas. Le mixeur utilise désormais un décalage de 8 bits avec arrondi symétrique et conserve l'échelle de sortie des effets. Sur les images 155 à 900 du titre, la plage mesurée dans les deux tampons passe de −13…12 à −52…48, sans échantillon aux limites dans les deux versions. Le diagnostic de 600 images après l'entrée naturelle dans Field donne −16…15, sans échantillon aux limites. Ces relevés concernent les tampons, pas une comparaison acoustique à la SNES.
 
 Build et régression `test_realgame.py` passent pour ce changement. ROM de 17 432 100 octets, header 0x96/checksum 0xF0, EWRAM libre de 10 972 octets et pile IWRAM disponible de 5 864 octets.

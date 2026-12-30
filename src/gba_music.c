@@ -3,7 +3,7 @@
  *
  * Upgrades:
  *   - Linear interpolation between pcm[i] and pcm[i+1] (clean highs at 18,157 Hz)
- *   - Exact 5.25 ms step timing (18,157 * 0.00525 = 95.324 samples/step via accumulator)
+ *   - Fractional 5.25 ms step timing at the Direct Sound sample rate
  *   - Fixed-point fades for volume, pan, and tempo
  *   - Pitch slides, vibrato, slur, envelope overrides (ADSR), and JUMP_ON_PASS
  *   - Rounded conversion to signed 8-bit Direct Sound samples
@@ -17,7 +17,7 @@
 #define MUSIC_BUF_SAMPLES  304u                     /* exact 280,896 / 924 */
 #define MUSIC_TM0_RELOAD   ((u16)(65536u - 924u))   /* 18,157 Hz */
 #define RATE_32K_TO_18K    7219u                    /* round(4096 * 32000 / 18157) */
-#define STEP_PERIOD_M      95324u                   /* 95.324 samples * 1000 */
+#define STEP_PERIOD_M      95325                    /* round(16777216 / 924 * 5.25) */
 #define TRACK_LOOP_STACK   4u
 
 typedef struct MusicLoop {
@@ -89,7 +89,7 @@ static u8  s_tempo_acc;
 static u8  s_master_vol = 127;
 static bool s_paused;
 static bool s_playing;
-static u32 s_tick_acc;
+static s32 s_tick_acc;
 
 /* Dedicated integer 9th SFX channel mixed inside IWRAM (zero extra DMA overhead). */
 typedef struct GbaSfx {
@@ -698,7 +698,7 @@ void gba_music_mix_frame(void)
     }
     u32 offset = 0;
     while (offset < MUSIC_BUF_SAMPLES) {
-        if (!s_tick_acc) {
+        if (s_tick_acc <= 0) {
             s_tick_acc += STEP_PERIOD_M;
             fade_tick(&s_tempo);
             s32 tempo = fade_val(&s_tempo);
@@ -712,8 +712,8 @@ void gba_music_mix_frame(void)
                 }
             }
         }
-        /* Preserve the legacy tick clock exactly, including its rounding. */
-        u32 count = (s_tick_acc + 999u) / 1000u;
+        /* Carry the fractional overshoot into the next tick. */
+        u32 count = ((u32)s_tick_acc + 999u) / 1000u;
         if (count > MUSIC_BUF_SAMPLES - offset) { count = MUSIC_BUF_SAMPLES - offset; }
         if (count > MUSIC_CHUNK_SAMPLES) { count = MUSIC_CHUNK_SAMPLES; }
         memset(s_mix_l, 0, count * sizeof(s32));
@@ -746,7 +746,6 @@ void gba_music_mix_frame(void)
             out_r[offset + n] = quantize_sample(acc_r);
         }
         offset += count;
-        u32 elapsed = count * 1000u;
-        s_tick_acc = s_tick_acc > elapsed ? s_tick_acc - elapsed : 0;
+        s_tick_acc -= (s32)(count * 1000u);
     }
 }
