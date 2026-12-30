@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+L'initialisation des morceaux reconnaît désormais l'événement d'index 0 comme un début de piste valide. Seul `NO_TRACK` marque une piste absente. Elle conserve le volume zéro des métadonnées et initialise l'expression à 255, comme le pilote de référence. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile IWRAM libre de 5 872 octets. Le RMS du titre à f210 reste à 127,4 dans ce test. Ces corrections ne suffisent donc pas à expliquer l'écart de timbre au titre.
+
 La quantification reporte maintenant l'erreur résiduelle de chaque canal vers son échantillon suivant. Six entrées synthétiques signées inférieures à un pas 8 bits conservent leur moyenne sur 256 échantillons, alors qu'un arrondi indépendant les annule. Le résidu est effacé à la saturation, au silence et à l'initialisation. Build et régression mGBA passent, header 0x96/checksum 0xF0 et pile libre de 5 872 octets.
 
 Le prototype séparé d'attaque Q24 reste dans build. Avec le report d'erreur, il produit un signal mesurable avant l'image 120 dans mGBA, mais seulement 2,18 RMS sur la fenêtre 121..180 contre 251,51 pour la référence SNES. Ces niveaux bruts proviennent de deux cores différents. L'attaque Q24 n'est pas intégrée. Le diagnostic montre que la quantification expliquait le silence numérique, mais ne suffit pas à valider le timbre ni la dynamique de l'enveloppe.

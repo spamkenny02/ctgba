@@ -557,7 +557,7 @@ void gba_music_play(u8 song_id)
     memset(s_tracks, 0, sizeof(s_tracks));
     s_song_id   = song_id;
     s_song_mark = 0u;
-    s_song_vol  = sound_songs[song_id].volume ? sound_songs[song_id].volume : 200u;
+    s_song_vol  = sound_songs[song_id].volume;
     fade_set(&s_tempo, 94);
     s_tempo_acc = 0u;
     s_tick_acc  = 0u;
@@ -567,10 +567,11 @@ void gba_music_play(u8 song_id)
         u32 start = sound_songs[song_id].tracks[0][i];
         MusicTrack *t = &s_tracks[i];
         t->event_idx  = start;
-        t->active     = (start != NO_TRACK && start != 0u) ? 1u : 0u;
+        /* Event zero is a valid start; only NO_TRACK denotes absence. */
+        t->active     = start != NO_TRACK;
         fade_set(&t->volume, 100);
         fade_set(&t->pan, 128);
-        t->expression = 200u;
+        t->expression = 255u;
         t->octave     = 48u;
         update_track_gains(t);
     }
