@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,12 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Synchronisation du titre
+
+Le retrait de 18 Kio de mémoire à initialiser a avancé le début de l’animation d’un rafraîchissement dans mGBA. La première phase apparaît à l’image 155 sur 3c933a00 et 62bbb0b9, puis à 154 sur 7859c068 et 9b1790e8. L’attente initiale portée de 122 à 123 VBlank rétablit l’image 155 sur 2e66268d.
+
+ROM Linux de 17 427 984 octets, SHA-256 `2e66268dc77b0e6fd9f5850eac29962d1e1d3690322c90034fc7dd18c2f31771`, B2=96 et BD=F0. EWRAM libre 30 396 octets, marge IWRAM 7 620 octets. `tools/test_title_intro.py --pixels` confirme 1 946 phases sans décalage et 1 288 images consécutives identiques en RGB5 avec le graphisme de référence activé par Select. La police lisible par défaut passe son test séparé, ainsi que l’entrée dans le jeu après la démo. realgame, audio_clock et sram_roundtrip réussis. Cadences mGBA inchangées à 54,46 / 57,68 / 36,92 mises à jour/s, p95 de 2 / 1 / 2 VBlank.
 
 ### Ouverture des menus
 

@@ -514,9 +514,9 @@ static void set_up_title(void)
     for (unsigned i = 0; i < 5; i++) { t->group_x[i] = 0x5A0; }
     t->at = scene_script_starts[SCRIPT_TITLE]; run_script();
     /* Separate boot/loading hold from the native script's animation clock. */
-    /* Boot and artwork assembly take ~32 hardware frames on ARM7TDMI. Together
+    /* With the unused field list removed, boot and artwork take 31 frames. Together
      * with this hold, the first animated frame matches SNES boot f155. */
-    t->startup_left = 122;
+    t->startup_left = 123;
     memset(t->region_phase,255,sizeof t->region_phase);
     memset(t->word_phase,255,sizeof t->word_phase);
     gba_video_set_brightness(0);
