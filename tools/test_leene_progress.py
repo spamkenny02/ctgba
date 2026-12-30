@@ -89,7 +89,7 @@ def main(north_gate=False, canyon=False):
             # table and got stuck drawing invalid desktop border data.
             for button, frames in ((ht.BTN_UP, 1200), (ht.BTN_LEFT, 270),
                                    (ht.BTN_UP, 600), (ht.BTN_RIGHT, 270),
-                                   (ht.BTN_UP, 1400)):
+                                   (ht.BTN_UP, 1940)):
                 p.gba.tap(button, hold=frames, wait=20)
             raw = p.snapshot()
             assert framework(p, raw) == "FieldFrameWork"
@@ -100,7 +100,7 @@ def main(north_gate=False, canyon=False):
             y = p.read_u16(obj + 16, raw) >> 4
             # Allow for variable load time, keeping the same progress threshold.
             for _ in range(10):
-                if y <= 296:
+                if y < 300:
                     break
                 p.gba.tap(ht.BTN_UP, hold=6, wait=0)
                 y = p.read_u16(obj + 16, p.snapshot()) >> 4
@@ -140,21 +140,21 @@ def check_canyon(p):
         return raw
 
     # Bump, recover pendant, return it and name Marle.
-    play("u460 100 r100 370 A32 r400 a25 180 r310 u290 a30 160 u120 a35 180 "
-         "d430 l330 a35 400 d30 a35 380 A33")
+    play("u535 100 r140 370 A34 r510 a25 310 r420 u425 a30 390 "
+         "r310 u134 a25 410 l350 d325 a25 500 A42")
     check("naming", 0x1B7, "MenuFrameWork")
-    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460")
-    # The tent can block the first turn if Marle exits naming a frame later.
-    if not p.read_u8(p.syms["dialogue"], p.snapshot()):
-        play("d35 l165 d165 a35 380")
+    play("s35 250 A12 l320 d2020 d1020 l310 d240 a25 490 "
+         "d1490 l310 d240 a25 490 l273 d210 a35 380 d75 a30 600")
     check("fountain", 5)
     # Talk to the girl and wait at the candy stand.
-    play("A16 u175 r245 u1080 a25 160 u180 r250 u1500 u1580 250 a30 3000 "
-         "3100 l250 u1050 A15 950 d115 l255 u1000 260 l110 u880 260")
+    play("A17 u250 r400 u1710 a25 300 u265 r416 u1890 a25 180 u265 r340 u2080 "
+         "l310 u495 a30 610 d310 l336 u600 570 u570 740 a30 5900 A18 u1190 "
+         "600 d268 l427 u1080 500")
     check("exhibit", 8)
-    play("u320 A17 l285 u180 a35 350 A25 u180 280 d125 r165 u250 670 A29")
+    play("u440 A17 l450 u279 a35 350 A25 u300 300 d188 r220 u360 900 A29 "
+         "d65 r138 u530 1820 A21")
     check("right_pod", 8)
-    play("d430 l325 d120 a35 300 r65 a35 400 A218 l135 u320 100")
+    play("A22 d660 l423 d175 a35 460 r93 a35 400 d38 a35 460 A249 l200 u310 100 A4")
     check("pendant", 8)
     # Sample during the flight instead of assuming a fixed number of taps.
     for step in range(800):

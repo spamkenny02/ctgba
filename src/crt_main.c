@@ -34,7 +34,6 @@ bool language_japanese = false;
 extern void gba_music_init(void);
 extern void gba_music_play(u8 song_id);
 extern void gba_music_pause(bool pause);
-extern void gba_music_mix_frame(void);
 extern void gba_sfx_play(u8 sfx_id);
 
 extern const u8  _bin_crono_tiles[];
@@ -1157,7 +1156,6 @@ int main(void)
         VBlankIntrWait();
         gba_input_poll();
         flow_run(GameMain_GBA);
-        gba_music_mix_frame();
         gba_video_vblank_flush();
     }
 }

@@ -37,6 +37,7 @@ void *gba_state_alloc(size_t bytes);
 size_t gba_state_used(void);
 
 /* Video (replaces native/ct/src/video/picture.h + nshvc renderer) */
+void gba_music_vblank(void);
 void gba_video_init(void);
 void gba_video_set_mode(u8 gba_mode);
 void gba_video_set_brightness(u8 level_0_to_15);

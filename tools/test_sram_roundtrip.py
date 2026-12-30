@@ -105,7 +105,7 @@ def main():
         # Main menu icon bar: [Equip] [Item] [Tech] [Settings] [Swap] [Save]
         # Wait: wrap LEFT once from Equip -> Save (or 5x RIGHT)
         for _ in range(5):
-            p.gba.tap(ht.BTN_RIGHT, hold=8, wait=35)
+            p.gba.tap(ht.BTN_RIGHT, hold=16, wait=75)
         p.gba.tap(ht.BTN_A, hold=12, wait=120)
         p.gba.screenshot("sram_02_save_screen.png")
         assert p.read_u8(p.syms["menu_screen"], p.snapshot()) == 6, "Save screen did not open"

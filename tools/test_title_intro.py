@@ -125,6 +125,14 @@ def check_native_print():
     try:
         last = 0
         for frame, rows in ((180, (13, 15, 17)), (300, ()), (1800, (16,))):
+            # Check all three RGB5 channels of the native credit ink.
+            for tick, level in ((152, 0), (160, 10), (164, 18), (168, 26), (172, 31),
+                                (248, 31), (252, 26), (256, 18), (260, 10), (268, 0)):
+                if last < tick < frame:
+                    p.gba.run(tick - last)
+                    last = tick
+                    ink, = struct.unpack_from("<H", p.snapshot(), 0x800 + (14 * 16 + 2) * 2)
+                    assert ink == level * 0x421, (tick, level, ink)
             p.gba.run(frame - last)
             last = frame
             p.gba.screenshot(f"title_readable_{frame}.png")

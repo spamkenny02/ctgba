@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Retour de Marle en 1000 AD](#retour-de-marle-en-1000-ad)
+[Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,14 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Audio et fondus sur MiSTer
+
+Version Linux `5bc5c383`, 17 428 528 octets, B2=96 et BD=F0. Fin EWRAM 0203C524 (15 068 octets libres), fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). SHA-256 `5bc5c3831564b521c03f2657d2721200bad80523688b7e365e14236f669fc5d8`. Copie vérifiée sur MiSTer sous `Games/GBA/CTGBA_Audio_5bc5c383.gba`, sans relancer le cœur. Écoute sur FPGA encore à faire au démarrage et en Nouvelle partie.
+
+Le mixage suit VCOUNT ligne 0, avec réarmement DMA1/2 en VBlank et 304 échantillons par canal par image (304 × 924 cycles). Le pilote attend la première page prête. Le réglage du gain modifie le PCM, les anciennes empreintes ne servent plus de référence. Les crédits natifs passent du noir au blanc puis au noir en 16 images par fondu.
+
+mGBA valide `test_audio_clock.py` (60 images silencieuses puis contrôle de 1 080 alternances entre titre et maison), realgame, SRAM integrity et roundtrip, titre --pixels (1 288 images en mode original) et luminosité des crédits natifs. Les délais des commandes de test ont été recalés pour le trajet `test_leene_progress.py --canyon`, réussi jusqu'au retour au terrain à 61 PV. Sauvegarde « We're Back! » rechargée en 1000 AD à 4 548 G. Le retour complet de Marle avait été joué sur une version précédente.
 
 ### Lisibilité de l’intro sur GBA
 

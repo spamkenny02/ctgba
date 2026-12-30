@@ -109,6 +109,7 @@ static void tunnel_vblank(void)
     REG_DMA3DAD = (u32)&REG_WIN0H;
     REG_DMA3CNT = DMA_HDMA | 1;
     REG_DISPCNT = p->display;
+    gba_music_vblank();
 }
 
 static u16 fade(unsigned colour, unsigned level)
@@ -173,7 +174,7 @@ void gba_tunnel_publish(bool first)
 
 void gba_tunnel_leave(void)
 {
-    irq_add(II_VBLANK, NULL);
+    irq_add(II_VBLANK, gba_music_vblank);
     REG_DMA0CNT = REG_DMA3CNT = 0;
     REG_DISPCNT = DCNT_MODE0;
     REG_BLDCNT = BLD_BLACK | BLD_ALL;

@@ -10,7 +10,6 @@
 #include <tonc.h>
 
 extern void gba_music_play(u8 song_id);
-extern void gba_music_mix_frame(void);
 
 enum { TITLE_TASKS = 16, TITLE_REGIONS = 12, WORD_COLUMNS = 33,
        WORD_FIRST_TILE = 316, TITLE_SAMPLE_PHASES = 49,
@@ -446,6 +445,15 @@ static void render_intro(bool has_save, u8 cursor)
         gba_ui_title_credit(credit);
         t->credit = credit;
     }
+    if (!t->menu && credit == 1) {
+        /* Fade just the native credit ink over 16 frames at each end.
+         * The pendulum and the original script keep their own timing. */
+        int frames = t->late_frames;
+        if (frames > 55) { frames = 110 - frames; }
+        if (frames < 0) { frames = 0; }
+        unsigned ink = frames >= 16 ? 31u : (unsigned)frames * 2u;
+        pal_bg_mem[14 * 16 + 2] = RGB15(ink, ink, ink);
+    }
 }
 
 static void finish_intro(void)
@@ -550,13 +558,12 @@ restart_title:
             else { gba_video_set_brightness(15); step_intro(); }
         }
         render_intro(has_save,cursor);
-        if (music_started) { gba_music_mix_frame(); }
         gba_video_vblank_flush();
         if (s_title_intro.leaving) { break; }
     }
     for (s16 light = 15; light >= 0; light--) {
         VBlankIntrWait(); gba_video_set_brightness((u8)light);
-        gba_music_mix_frame(); gba_video_vblank_flush();
+        gba_video_vblank_flush();
     }
     gba_ui_clear(); hide_oam(); REG_DISPCNT &= ~DCNT_WIN0;
     if (s_title_intro.leaving || idle >= 720) {

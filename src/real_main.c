@@ -22,7 +22,6 @@
 #include <tonc.h>
 
 extern void gba_music_init(void);
-extern void gba_music_mix_frame(void);
 extern bool gba_run_title_screen(void);
 extern Flow GameMain(void);
 extern void FieldFrameWork(void);
@@ -300,7 +299,6 @@ void gba_run_title_demo(void)
 {
     static const u16 k_demo_places[4] = { 5u, 112u, 340u, 10u };
     extern void gba_music_play(u8 song_id);
-    extern void gba_music_mix_frame(void);
 
     REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1 | DCNT_BG2 | DCNT_OBJ_1D;
     REG_BG2CNT  = BG_CBB(2) | BG_SBB(22) | BG_4BPP | BG_REG_32x32 | BG_PRIO(0);
@@ -344,7 +342,6 @@ void gba_run_title_demo(void)
             s16 cy = (s16)((max_y * (s32)f) / 239);
             gba_video_set_scroll(0, cx, cy);
             gba_video_set_scroll(1, cx, cy);
-            gba_music_mix_frame();
             gba_video_vblank_flush();
         }
     }
@@ -561,7 +558,6 @@ int main(void)
         flying = tunnel;
         last_fw = cur_fw;
         frame++;
-        gba_music_mix_frame();
         if (!flying) { gba_video_vblank_flush(); }
     }
 }
