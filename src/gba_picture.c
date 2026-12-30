@@ -171,7 +171,7 @@ static void write_text_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
 /* Only the Equipment preview needs room for a right-hand text column.
  * Rotate the first 24 BG1 cells so the 16-cell box starts at column 0.
  * Move its six icons and both arrows by the same amount in OAM. */
-extern u8 menu_screen, main_choice;
+extern u8 menu_screen, menu_step, main_choice;
 static inline bool equipment_preview(void)
 {
     return picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 0u && main_choice == 0u;
@@ -739,6 +739,19 @@ void picture_send(void)
      * menu_question_open is true. Clear that rect here while closed. */
     if (picture.sprite_tiles == &menu_sprite_tiles) {
         extern bool menu_question_open;
+        if (menu_screen == 12u) {
+            /* ShopCountOpen uses per-column scroll to show rows 55 and
+             * 58. Present the item, quantity and sum above the list on GBA.
+             * The old dialogue text on BG2 otherwise leaks into this area. */
+            bool counting = menu_step == 4u || menu_step == 5u;
+            for (unsigned x = 0; x < 30; ++x) {
+                se_mem[22][2 * 32 + x] = se_mem[22][3 * 32 + x] = 0xF000u;
+                if (x >= 14) {
+                    se_mem[28][32 + x] = counting ? se_mem[30][23 * 32 + x] : 0xFFu;
+                    se_mem[28][3 * 32 + x] = counting ? se_mem[30][26 * 32 + x] : 0xFFu;
+                }
+            }
+        }
         if (menu_screen == 6u && !menu_question_open) {
             for (u32 r = 0u; r < 12u; r++) {
                 for (u32 c = 22u; c < 30u; c++) {
