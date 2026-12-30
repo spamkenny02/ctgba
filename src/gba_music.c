@@ -131,11 +131,13 @@ void gba_sfx_play(u8 sfx_id)
     }
 }
 
-/* Contiguous stereo double-buffer in IWRAM: 2 halves x 304 samples = 608 B each. */
+/* DMA sources increment even when FIFO requests read ahead of playback.
+ * Give each channel one FIFO of zero padding before unrelated IWRAM. */
+enum { MUSIC_FIFO_PADDING = 32 };
 __attribute__((aligned(4)))
-static s8 s_buf_l[2 * MUSIC_BUF_SAMPLES];
+static s8 s_buf_l[2 * MUSIC_BUF_SAMPLES + MUSIC_FIFO_PADDING];
 __attribute__((aligned(4)))
-static s8 s_buf_r[2 * MUSIC_BUF_SAMPLES];
+static s8 s_buf_r[2 * MUSIC_BUF_SAMPLES + MUSIC_FIFO_PADDING];
 static u8 s_half;
 static s32 s_quant_error_l, s_quant_error_r;
 
