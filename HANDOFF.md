@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,15 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Tri des sprites du terrain
+
+Version Linux `476f4e11`, 17 428 960 octets, B2=96 et BD=F0. SHA-256 `476f4e11bf98442d2dd4b7c6493a7ef215090a5cb54827b7d4c9dae1bc1bb5e7`. Fin EWRAM 0203D124 et fin IWRAM 0300613C inchangées. Le tableau temporaire de lignes prend 128 octets sur la pile. L'espace entre les données et __sp_usr reste de 7 620 octets.
+
+`SpriteListBuild` repère les têtes de liste parmi les 64 objets et trie les lignes occupées. Chaque profondeur suit les liens natifs de la ligne. Le test différentiel sur PC vérifie 5 002 configurations, dont une liste vide, des objets sur la même ligne et une liste saturée. Dans mGBA, `tools/bench_field.py` mesure dans la maison de Crono 300 mises à jour en 1 019 VBlank contre 1 509 sur 1a44b352 (11,87 à 17,58 Hz, +48,1 %). En marchant, 45 mises à jour prennent 90 VBlank contre 150 (17,92 à 29,86 Hz, +66,7 %). Positions, défilement et cartes concordent. Les 16 560 comparaisons des tuiles en cache passent. Les empreintes RGB et OBJ varient. À la fête de Leene, la marche vers le nord (--square) passe de 196 à 138 VBlank pour 45 mises à jour (13,71 à 19,48 Hz, +42,0 %). Les 824 vérifications supplémentaires de tuiles passent. Ces mesures en émulation dépendent de la scène.
+
+Tests realgame, audio_clock et sram_roundtrip réussis.
+Le parcours test_leene_progress.py --canyon passe depuis le titre aux touches seules, jusqu’au retour au terrain à 61 PV après le premier combat. Les directions sensibles à la cadence utilisent les coordonnées de Crono pour relâcher la touche.
 
 ### Caches des décors et des sprites
 

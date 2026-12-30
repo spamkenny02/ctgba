@@ -40,6 +40,30 @@ def walk_to(p, button, target):
         p.gba.keys.discard(button)
 
 
+def enter_square(p):
+    """Walk from the house to Leene Square after naming."""
+    p.gba.keys.add(ht.BTN_DOWN)
+    for _ in range(100):
+        p.gba.run(12)
+        if framework(p, p.snapshot()) == "WorldFrameWork":
+            break
+    p.gba.keys.discard(ht.BTN_DOWN)
+    p.gba.run(120)
+    assert framework(p, p.snapshot()) == "WorldFrameWork"
+    # Walk around Truce's buildings to the marked entrance, not merely
+    # the centre of its 16-pixel exit square.
+    route = [ht.BTN_UP, ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP,
+             ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP, ht.BTN_UP,
+             ht.BTN_UP, ht.BTN_UP, ht.BTN_RIGHT, ht.BTN_RIGHT, ht.BTN_UP]
+    for button in route:
+        p.gba.tap(button, hold=4, wait=24)
+    p.gba.tap(ht.BTN_A, hold=30, wait=480)
+    raw = p.snapshot()
+    assert framework(p, raw) == "FieldFrameWork"
+    assert p.read_u16(p.syms["s_last_place"], raw) == 5
+    return raw
+
+
 def main(north_gate=False, canyon=False):
     p = GbaProbe()
     p.gba.sample_endpoints_only = canyon  # No audio assertions on this route.
@@ -76,25 +100,7 @@ def main(north_gate=False, canyon=False):
             print("Naming failure", framework(p, raw), "dialogue",
                   p.read_u8(p.syms["dialogue"], raw), flush=True)
             raise AssertionError("Field control not restored after naming")
-        p.gba.keys.add(ht.BTN_DOWN)
-        for _ in range(100):
-            p.gba.run(12)
-            if framework(p, p.snapshot()) == "WorldFrameWork":
-                break
-        p.gba.keys.discard(ht.BTN_DOWN)
-        p.gba.run(120)
-        assert framework(p, p.snapshot()) == "WorldFrameWork"
-        # Walk around Truce's buildings to the marked entrance, not merely
-        # the centre of its 16-pixel exit square.
-        route = [ht.BTN_UP, ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP,
-                 ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP, ht.BTN_UP,
-                 ht.BTN_UP, ht.BTN_UP, ht.BTN_RIGHT, ht.BTN_RIGHT, ht.BTN_UP]
-        for button in route:
-            p.gba.tap(button, hold=4, wait=24)
-        p.gba.tap(ht.BTN_A, hold=30, wait=480)
-        raw = p.snapshot()
-        assert framework(p, raw) == "FieldFrameWork"
-        assert p.read_u16(p.syms["s_last_place"], raw) == 5
+        raw = enter_square(p)
         # Verify the leader is in the viewport using the hardware scroll ring.
         leader = p.read_u8(p.syms["field_party"], raw)
         assert leader < 64
@@ -173,10 +179,10 @@ def check_canyon(p):
         return raw
 
     # Bump, recover pendant, return it and name Marle.
-    play("U216 100 r140 370 A34 R429 a25 310 r270 U173 a30 390 "
-         "R489 u134 a25 410 L432 D213 a25 500 A42")
+    play("U216 100 r140 370 A34 R429 a25 310 R441 U173 a30 390 "
+         "R489 U164 a25 410 L432 D213 a25 500 A42")
     check("naming", 0x1B7, "MenuFrameWork")
-    play("s35 250 A12 l320 "
+    play("s35 250 A12 L373 "
          "D456 L375 D484 a25 490 L343 D509 D516 a30 600")
     check("fountain", 5)
     # Talk to the girl and wait at the candy stand.
@@ -187,7 +193,7 @@ def check_canyon(p):
     play("U131 A17 L82 u210 a35 350 A25 D138 L47 a25 300 A8 "
          "D138 R71 u530 1820 A21")
     check("right_pod", 8)
-    play("A22 D153 L107 d175 a35 460 R125 a35 400 d38 a35 460 A249 l200 u310 100 A4")
+    play("A22 D153 L107 d175 a35 460 R125 a35 400 d38 a35 460 A249 L72 u310 100 A4")
     check("pendant", 8)
     # Sample during the flight instead of assuming a fixed number of taps.
     for step in range(800):

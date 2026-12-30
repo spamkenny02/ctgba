@@ -33,14 +33,17 @@ def check_cached_tiles(p, raw):
     return checked
 
 
-def measure(path, walk):
+def measure(path, walk, square=False):
     p = GbaProbe(path.with_suffix(".gba"), path.with_suffix(".elf"))
     try:
         g = p.gba
         g.sample_endpoints_only = True
         if walk:
             reach_free_house(p)
-            g.keys.add(ht.BTN_DOWN)
+            if square:
+                from test_leene_progress import enter_square
+                enter_square(p)
+            g.keys.add(ht.BTN_UP if square else ht.BTN_DOWN)
         else:
             g.run(210)
             for _ in range(2):
@@ -68,7 +71,7 @@ def measure(path, walk):
                 continue
             previous = current
             assert fw(p, raw) == "FieldFrameWork"
-            assert p.read_u16(p.syms["s_last_place"], raw) == 1
+            assert p.read_u16(p.syms["s_last_place"], raw) == (5 if square else 1)
             leader = p.read_u8(p.syms["field_party"], raw)
             xy = p.read_bytes(p.syms["field_objects"] + 96 * leader + 14, 4, raw)
             if start is None:
@@ -90,7 +93,7 @@ def measure(path, walk):
                 break
         assert count == ticks
         elapsed = frame - start
-        name = "walk" if walk else "idle"
+        name = "square" if square else ("walk" if walk else "idle")
         print(f"{path.name} {name}: {ticks} ticks / {elapsed} VBlank, "
               f"{ticks * 16777216 / 280896 / elapsed:.2f} Hz, "
               f"path {trace.hexdigest()[:12]}, RGB {rgb.hexdigest()[:12]}", flush=True)
@@ -106,6 +109,10 @@ def measure(path, walk):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="ROM and ELF path without extension")
-    build = parser.parse_args().build
-    for moving in (False, True):
-        measure(build, moving)
+    parser.add_argument("--square", action="store_true", help="Walk north at Leene Square only")
+    args = parser.parse_args()
+    if args.square:
+        measure(args.build, True, square=True)
+    else:
+        for moving in (False, True):
+            measure(args.build, moving)

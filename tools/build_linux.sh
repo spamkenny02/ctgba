@@ -48,7 +48,7 @@ for dir in "${modules[@]}" system; do
     fi
 done
 objs=()
-for src in src/{real_main,gba_state,gba_video,gba_input,gba_data,gba_picture,gba_tunnel,gba_core_bridge,gba_native_stubs,gba_realgame_shims,gba_field_rom,gba_ui}.c src/party_rom.S src/gba_title_screen.c src/gba_title_samples.S src/{title_assets,title_logo,gba_data_pack,gba_data_index}.c src/gba_datapack_rom.S src/{gba_music,gba_sound_tables}.c src/sound_rom.S; do
+for src in src/{real_main,gba_state,gba_video,gba_input,gba_data,gba_picture,gba_tunnel,gba_core_bridge,gba_native_stubs,gba_realgame_shims,gba_sprite_list,gba_field_rom,gba_ui}.c src/party_rom.S src/gba_title_screen.c src/gba_title_samples.S src/{title_assets,title_logo,gba_data_pack,gba_data_index}.c src/gba_datapack_rom.S src/{gba_music,gba_sound_tables}.c src/sound_rom.S; do
     obj=build/local/$(basename "${src%.*}").o
     compile "$src" "$obj"
     objs+=("$obj")

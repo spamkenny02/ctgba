@@ -57,3 +57,18 @@ Pour reproduire les mesures, garder une paire .gba et .elf par variante, puis la
 | 1a44b352 décors et sprites | 1 509 VBlank, 11,87 Hz | 150 VBlank, 17,92 Hz |
 
 Les gains de cadence sont calculés à partir des durées brutes. En marche, les décors apportent 45,0 % puis les sprites 12,7 % supplémentaires. Le gain cumulé atteint 63,3 %. Les positions, le défilement et les blocs de carte 24 à 31 ont les mêmes empreintes pour les trois variantes. Les empreintes RGB et OBJ diffèrent. Les animations et le moment de capture dans la boucle ne sont pas synchronisés entre variantes. Le contrôle indépendant des entrées en cache reconstitue les pixels depuis les données ROM à chaque mesure et les compare à la VRAM. Il valide 14 400 tuiles au repos et 2 160 en marche, sans établir une équivalence visuelle complète.
+
+### Parcours des lignes dans SpriteListBuild
+
+La version 476f4e11 associe le parcours GBA à la routine native `add_object` en incluant le fichier source de référence sous un nom de fonction distinct. À l'édition de liens, seul le parcours GBA reste dans la ROM Linux. Chaque ligne occupée possède un unique premier objet. Pendant la synchronisation des 64 champs `listed`, la routine vérifie si chaque objet est la tête de sa ligne et insère la ligne dans un tableau décroissant. Les trois profondeurs parcourent ce tableau en conservant les chaînes `after`. La position stockée dans la liste est utilisée même si les coordonnées écran ont changé.
+
+Chaque mise à jour évite ainsi le balayage de 3 × 1 536 entrées. Le tri par insertion reste borné à 64 lignes. Le gain varie donc avec la densité de la scène et la part du temps passée dans les autres routines. Pour comparer le résultat à la fonction amont, depuis native/gba sur Linux, exécuter les commandes suivantes.
+
+```sh
+cc -O2 -Wall -fsanitize=undefined -Iinclude -I../ct/src -DDATA_ONLY \
+  tools/test_sprite_list.c src/gba_sprite_list.c ../ct/src/field/object_rows.c \
+  -o build/test_sprite_list
+build/test_sprite_list
+python3 tools/bench_field.py build/ct_gba_realgame
+python3 tools/bench_field.py build/ct_gba_realgame --square
+```
