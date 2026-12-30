@@ -109,6 +109,19 @@ static void write_figure_tile_1d(u32 vram_tile, const Tile *tile, bool hflip)
  * Only suppress that returned sprite, leaving scripted actors untouched. */
 static bool s_yakra_gone;
 
+/* FieldFrameWork and FieldTakeScreen both publish through this hook.
+ * Field rendering below writes OBJ tiles, palettes and OAM directly.
+ * picture_send() is reserved for menus, world, scenes and battles, each
+ * with its own sprite producer. Keep the field tile binding for transfers
+ * without populating the unused 1024-entry software sprite array. */
+void __wrap_FieldSpritesShow(void)
+{
+    picture.sprite_tiles = &field_sprite_tiles;
+    picture.sprite_small = 8;
+    picture.sprite_large = 16;
+    picture.side_sprite_count = 0;
+}
+
 static void sync_real_field_sprites(u16 frame)
 {
     (void)frame;

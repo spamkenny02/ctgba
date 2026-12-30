@@ -179,7 +179,7 @@ def check_canyon(p):
         return raw
 
     # Bump, recover pendant, return it and name Marle.
-    play("U216 100 r140 370 A34 R429 a25 310 R441 U173 a30 390 "
+    play("U216 100 l50 370 A34 R429 R441 U173 a30 390 "
          "R489 U164 a25 410 L432 D213 a25 500 A42")
     check("naming", 0x1B7, "MenuFrameWork")
     play("s35 250 A12 L373 "

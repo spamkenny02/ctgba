@@ -91,3 +91,18 @@ for delay in 0 15 30 45 60; do
     python3 tools/bench_field.py build/ct_gba_realgame --square --delay "$delay"
 done
 ```
+
+### Publication des sprites du terrain
+
+Dans 3c933a00, le lien GBA redirige les deux appels à FieldSpritesShow vers [real_main.c](src/real_main.c). L’entrée dans un lieu et les mises à jour gardent la sélection des tuiles, les tailles 8 et 16 et la remise à zéro du compteur latéral. La fonction de dessin du terrain lit directement les objets et les poses en ROM pour produire les tuiles, les palettes et l’OAM. Elle ne lit ni le tableau de 1 024 sprites de picture, ni les copies de 64 palettes. Les menus, la carte du monde, les scènes et les combats produisent leurs propres listes. Si un futur effet consomme les tableaux de picture sur le terrain, réexaminer cette redirection.
+
+Le changement de tiles_rest se produit avant la fin des écritures OBJ. Avec une cadence plus élevée, une capture juste après ce changement peut montrer une pièce à moitié transférée. Sur 3c933a00 le compteur ordinal se trouvait par exemple à 080003F8 dans write_figure_tile_1d, et la vérification réussissait au rafraîchissement suivant. Le test vérifie donc les tuiles, le défilement et les cartes sur le dernier échantillon précédant chaque nouvelle mise à jour. Il continue à compter les mêmes bascules et exige un déplacement à chaque pas. Les empreintes de position et de défilement sont séparées.
+
+La série de comparaison utilise des départs à 0, 5, 10, 15 et 20 VBlank sur les deux versions. À 45 VBlank d’attente, un personnage bloque le parcours à l’ordonnée 182 dans la maison. Ce trajet n’est pas un échantillon de 45 pas. Les séries antérieures à d’autres délais restent historiques. Depuis native/gba, reconstruire une paire ROM et ELF avant les mesures.
+
+```bash
+for delay in 0 5 10 15 20; do
+    python3 tools/bench_field.py build/ct_gba_realgame --delay "$delay"
+    python3 tools/bench_field.py build/ct_gba_realgame --square --delay "$delay"
+done
+```

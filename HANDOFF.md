@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,21 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Sprites du terrain sur GBA
+
+ROM Linux `3c933a00`, 17 428 448 octets (−208), B2=96 et BD=F0. SHA-256 `3c933a004a5f9281395cce6cd2d22534c09d942ae7245c264ec3bfa39972a0b6`. Fin EWRAM 0203D124 (11 996 octets libres) et fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). Le terrain utilise ses tuiles, ses palettes et son OAM directs. La redirection de FieldSpritesShow supprime une seconde préparation inutilisée. [Détails et protocole](ARCHITECTURE.md#publication-des-sprites-du-terrain).
+
+Comparaison mGBA avec 0851eff5 sur cinq départs décalés de 0, 5, 10, 15 et 20 VBlank. Les deux ROM ont été remesurées avec les mêmes délais.
+
+| Scène | VBlank avant → après | Mises à jour/s avant → après | Gain |
+|---|---:|---:|---:|
+| Dialogue maison, 1 500 mises à jour | 3 160 → 3 000 | 28,35 → 29,86 | +5,3 % |
+| Marche maison, 225 pas | 460 → 302 | 29,21 → 44,50 | +52,3 % |
+| Marche fête, 225 pas | 676 → 502 | 19,88 → 26,77 | +34,7 % |
+
+Positions, défilement et cartes concordent. Les 88 712 contrôles de tuiles OBJ de la nouvelle ROM passent. Les empreintes RGB et OBJ peuvent varier, notamment avec les animations. Tests realgame, audio_clock et sram_roundtrip réussis. Pas de mesure sur FPGA. Voir le [plan d’optimisation proposé](PLAN_OPTIMISATION.md).
+Le parcours test_leene_progress.py --canyon depuis le titre aux touches seules passe après adaptation de la rencontre avec Marle. Tunnel, premier combat et retour sur le terrain à 61 PV vérifiés. Après nettoyage, build ne contient que ct_gba_realgame.gba. Pour restaurer les fichiers de test, effectuer une compilation complète sans --code-only. Sur le poste local, source ../../../ctgba-local/linux-env.sh prépare le compilateur. Les sauvegardes sont dans ../../../ctgba-local/sauvegardes/.
 
 ### Lignes des dialogues
 
@@ -223,7 +238,7 @@ Régressions realgame, SRAM integrity, roundtrip et Leene --canyon réussies. Le
 
 ### Contrôle précédent Linux et MiSTer, 30 décembre 2026
 
-**Compilation.** Depuis `native/gba`, le poste de test dispose de `source build/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
+**Compilation.** Depuis `native/gba`, le poste de test dispose de `source ../../../ctgba-local/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
 
 ROM finale **17 425 916 octets**, SHA-256 `d2fe424b5434907829e45d2f89e33bc9bcb40aa9df166931114dedd1913d419b`, B2=96, BD=F0. EWRAM 0x0203C51C (15 076 libres), IWRAM 0x0300659C (6 500 avant la pile). La ligne basse des messages de combat commençait à 64 + 48 = 112 et écrasait notamment les tuiles 115 à 124 des chiffres. Les deux lignes utilisent maintenant les emplacements 257 à 288 et 305 à 336 du CBB2 en combat. Aucun ajout de RAM statique.
 

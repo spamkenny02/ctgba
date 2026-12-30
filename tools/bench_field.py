@@ -55,17 +55,20 @@ def measure(path, walk, square=False, delay=0):
         # FieldFrameWork toggles this once per update. Each update waits
         # for at least one VBlank, so sampling at every VBlank catches all.
         addr = p.syms["tiles_rest"]
-        previous = p.read_u8(addr)
+        raw = p.snapshot()
+        previous = p.read_u8(addr, raw)
         ticks = 45 if walk else 300
         start = None
         count = 0
         checked = 0
         trace = hashlib.sha256()
+        scroll = hashlib.sha256()
         rgb = hashlib.sha256()
         bg = hashlib.sha256()
         sprites = hashlib.sha256()
         last = None
         for frame in range(1, (ticks + 10) * 20):
+            before_tick = raw
             g.run(1)
             raw = p.snapshot()
             current = p.read_u8(addr, raw)
@@ -85,11 +88,14 @@ def measure(path, walk, square=False, delay=0):
             if walk:
                 assert xy != last, "Walking stopped early"
             last = xy
-            checked += check_cached_tiles(p, raw)
-            trace.update(xy + raw[0x410:0x418])
+            # The toggle precedes OBJ uploads. At the next VBlank the CPU
+            # may still be packing a sprite. Check the completed prior list.
+            checked += check_cached_tiles(p, before_tick)
+            trace.update(xy)
+            scroll.update(before_tick[0x410:0x418])
             rgb.update(g.last_rgb)
-            bg.update(raw[p.VRAM_BASE + 24 * 2048:p.VRAM_BASE + 65536])
-            sprites.update(raw[p.VRAM_BASE + 65536:p.VRAM_BASE + 98304])
+            bg.update(before_tick[p.VRAM_BASE + 24 * 2048:p.VRAM_BASE + 65536])
+            sprites.update(before_tick[p.VRAM_BASE + 65536:p.VRAM_BASE + 98304])
             count += 1
             if count == ticks:
                 break
@@ -98,7 +104,7 @@ def measure(path, walk, square=False, delay=0):
         name = "square" if square else ("walk" if walk else "idle")
         print(f"{path.name} {name}: {ticks} ticks / {elapsed} VBlank, "
               f"{ticks * 16777216 / 280896 / elapsed:.2f} Hz, "
-              f"path {trace.hexdigest()[:12]}, RGB {rgb.hexdigest()[:12]}", flush=True)
+              f"path {trace.hexdigest()[:12]}, scroll {scroll.hexdigest()[:12]}, RGB {rgb.hexdigest()[:12]}", flush=True)
         print(f"BG {bg.hexdigest()[:12]} OBJ {sprites.hexdigest()[:12]}")
         if "s_sprite_cache" in p.syms:
             assert checked > 0
