@@ -45,6 +45,7 @@ typedef struct MusicTrack {
     bool echo_send;
     u8  slur;
     bool slurred;
+    bool roll;
     u8  instrument;
     IntFade volume;
     IntFade pan;
@@ -303,8 +304,9 @@ static void start_pending_slide(MusicTrack *t)
 
 static void key_on_track(MusicTrack *t)
 {
-    bool retrigger = !t->slur || !t->slurred || !t->env_phase || !t->pcm;
-    t->slurred = t->slur != 0;
+    bool retrigger = t->roll || !t->slur || !t->slurred || t->env_phase == 0 ||
+                     t->env_phase == 4 || !t->pcm;
+    if (!t->roll) { t->slurred = t->slur != 0; }
     const SoundInstrument *inst = resolve_instrument(t->instrument);
     if (inst == NULL || inst->length == 0u) {
         t->env_phase = 0;
@@ -429,19 +431,19 @@ static bool holds_next_note(const MusicTrack *t)
     u8 depth = t->loop_depth;
     MusicLoop loops[TRACK_LOOP_STACK];
     memcpy(loops, t->loops, sizeof(loops));
-    bool slur = t->slur != 0;
+    bool hold = t->slur || t->roll;
     for (unsigned guard = 0; guard < 64 && index != NO_TRACK; guard++) {
         const SoundEvent *e = &sound_events[index++];
         switch ((SoundEventKind)e->kind) {
         case EVENT_TIE: return true;
-        case EVENT_NOTE: return slur;
+        case EVENT_NOTE: return hold;
         case EVENT_REST:
         case EVENT_END:
         case EVENT_INSTRUMENT: return false;
         case EVENT_SLUR_ON:
         case EVENT_SLUR_OFF:
         case EVENT_ROLL_ON:
-        case EVENT_ROLL_OFF: slur = false; break;
+        case EVENT_ROLL_OFF: hold = false; break;
         default: follow_track_flow(e, &index, loops, &depth); break;
         }
     }
@@ -502,6 +504,7 @@ static void advance_track_events(MusicTrack *t)
             u8 dur = t->fixed_length ? t->fixed_length : e->ticks;
             t->fixed_length = 0;
             t->slur = 0;
+            t->roll = false;
             if (t->env_phase != 0) {
                 t->env_phase = 4;
             }
@@ -607,6 +610,12 @@ static void advance_track_events(MusicTrack *t)
             break;
         case EVENT_SLUR_OFF:
             t->slur = 0;
+            break;
+        case EVENT_ROLL_ON:
+            t->roll = true;
+            break;
+        case EVENT_ROLL_OFF:
+            t->roll = false;
             break;
         case EVENT_OCTAVE:
             t->octave = e->value;
