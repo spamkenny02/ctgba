@@ -618,6 +618,9 @@ static inline s8 quantize_sample(s32 accumulator, s32 *error)
  * tick boundaries, sample arithmetic and stereo sums, with only 256 bytes
  * of scratch and fewer track-state loads than the sample/voice nested loop. */
 enum { MUSIC_CHUNK_SAMPLES = 32 };
+/* The reference releases full scale in 256 samples at 32 kHz (8 ms).
+ * In Q12 at the GBA timer rate, round the decrement to 28 per sample. */
+enum { MUSIC_RELEASE_Q12 = 28 };
 static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
 
 IWRAM_CODE __attribute__((target("arm"), noinline))
@@ -640,7 +643,7 @@ static void mix_voice(MusicTrack *t, u32 count)
     case 1: delta = attack; linear = env + delta * (s32)count < 4096; break;
     case 2: delta = -decay; linear = env + delta * (s32)count > sustain; break;
     case 3: delta = -release; linear = env + delta * (s32)count > 0; break;
-    case 4: delta = -44; linear = env + delta * (s32)count > 0; break;
+    case 4: delta = -MUSIC_RELEASE_Q12; linear = env + delta * (s32)count > 0; break;
     }
     if (linear && pos < length && length - pos > 4096 && step * count <= length - pos - 4096) {
         for (u32 n = 0; n < count; n++) {
@@ -671,7 +674,7 @@ static void mix_voice(MusicTrack *t, u32 count)
                 }
                 break;
             case 4:
-                env -= 44;
+                env -= MUSIC_RELEASE_Q12;
                 if (env <= 0) { env = 0; phase = 0; }
                 break;
             default: phase = 0; break;
