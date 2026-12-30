@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le vibrato utilise le même oscillateur progressif que le trémolo, avec délai, forme, croissance et étendue de hauteur des pistes musicales. Le premier prototype perdait une image de titre à f1183. L'intégration directe du calcul de l'oscillateur dans le traitement du tick rétablit les phases attendues aux points contrôlés f1200 et f2100. ROM de 17 434 548 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 4 936 octets.
+
 Le pilote traite désormais les commandes de trémolo avec délai, montée progressive, inversion de l'oscillation et réinitialisation à chaque note. Build et régression mGBA passent. Le départ reste à f155 dans les deux cores, les 74 fenêtres contiennent un signal et les 1 946 phases du titre restent sans dérive. La part latérale médiane du titre reste à 20,8 % côté GBA contre 12,6 % côté SNES. La régression ne couvre pas toutes les formes de trémolo. ROM de 17 434 300 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 4 976 octets.
 
 L'interpréteur applique les événements avant de faire avancer les fondus, les glissements et le panoramique du tick, selon l'ordre du pilote de référence. Le traitement du tick reste en ROM. La part latérale médiane du titre passe de 22,2 % à 20,8 % (SNES : 12,6 %). Build, régression et test de continuité passent, et 1 946 phases GBA restent sans dérive. La ROM mesure 17 433 788 octets et la pile libre 5 072 octets.
