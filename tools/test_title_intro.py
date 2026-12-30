@@ -129,8 +129,8 @@ def main():
             if frame in POINTS:
                 probe.gba.screenshot(str(OUT / f"title_gba_f{frame:04d}.png"))
                 print(f"[GBA] f{frame}: native phase={trace[frame]['phase']}", flush=True)
-        # Compare state at equal animation phases; separately report real
-        # hardware-frame drift instead of silently resynchronizing the video.
+        # Compare state at equal animation phases, then require zero hardware
+        # drift: this also makes it a comparison at the same hardware frames.
         differences = []
         compared = 0
         last_phase = 0
@@ -148,7 +148,7 @@ def main():
                     differences.append((hardware_frame, phase, key, row[key], expected[key]))
         print(f"[COMPARE] {compared} native animation phases, {len(differences)} differing fields", flush=True)
         print("First differences:", differences[:12], flush=True)
-        drift = max(frame - (154 + row["phase"]) for frame, row in trace.items() if row["phase"])
+        drift = max(abs(frame - (154 + row["phase"])) for frame, row in trace.items() if row["phase"])
         print(f"[COMPARE] Maximum hardware-frame drift after boot: {drift}", flush=True)
         # The full native script must finish before the attract demo starts.
         probe.gba.run(180)
@@ -194,9 +194,9 @@ def main():
                           append_images=animation[1:], loop=0,
                           duration=[60 if i % 3 == 2 else 70 for i in range(len(animation))])
     print("[COMPARE] Foreground scores:", scores)
-    assert compared > 1800, "Not enough distinct animation phases compared"
+    assert compared == LAST_FRAME - 154, "Not every animated hardware frame was compared"
     assert not differences, f"Native state diverged from SNES: {differences[:3]}"
-    assert 0 <= drift <= 10, f"Intro playback is dropping too many frames: drift={drift}"
+    assert drift == 0, f"Intro playback diverged from the SNES frame clock: drift={drift}"
     for frame, score in scores.items():
         # f300 contains only a few thin, moving thread pixels after fitting.
         threshold = 0.75 if frame == 300 else 0.94

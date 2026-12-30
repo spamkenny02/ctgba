@@ -1,12 +1,13 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-État actuel vérifié (intro après `547be47`) :
-* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 794 460 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
-* **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**), `IWRAM data_end = 0x030069D8` (**`5 416 B` de pile libre**).
-* **Intro comparée à la ROM SNES** : suit désormais les scripts natifs complets, avec zoom du pendule, arc du C, lettres, onde, flash et deux mentions copyright originales. Composition réduite uniformément à 5/7 pour tenir en 240×160. `python tools/test_title_intro.py --gif` compare 1 941 phases sans divergence des états suivis, dix paires d'images et une animation muette. Retard maximal mesuré : 5 frames sur 2 100. Réduction et arrondis hardware empêchent une égalité pixel à pixel ; voir HANDOFF.md.
+État actuel vérifié (intro sans retard après `d322edc`) :
+* **ROM principale (`build/ct_gba_realgame.gba`)** : **`16 795 084 B`** (`16,02 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
+* **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**), `IWRAM data_end = 0x030066B8` (**`6 216 B` de pile libre**).
+* **Intro comparée à la ROM SNES** : scripts natifs complets, zoom du pendule, arc du C, lettres, onde, flash et deux mentions copyright originales. Composition réduite uniformément à 5/7. `python tools/test_title_intro.py --gif` compare les **1 946 frames animées**, sans divergence des états suivis ni retard hardware, dix paires d'images et une animation muette. Réduction et arrondis graphiques restent visibles ; ce n'est pas une égalité pixel à pixel.
+* **Mixage optimisé** : blocs de 32 échantillons, noyau ARM en IWRAM, séquenceur en ROM. `python tools/test_music_equivalence.py` compare **2 490 368 octets PCM identiques** à l'ancien mixeur sur cinq morceaux, pauses et effets. Aucun octet d'EWRAM ajouté, pile disponible augmentée de 800 octets.
 * **Menu et démo** : un premier appui passe l'intro vers `> NOUVELLE PARTIE` / `> CONTINUER`, un second confirme. La démo attend la fin de l'intro complète, ou 720 frames d'inactivité dans le menu, puis permet le retour au titre.
 * **Panneau `Battle` `BG2`** : fond bleu nuit Chrono Trigger `RGB15(2, 3, 14)` et liseré de séparation net (tuile `371` dans `CBB 2`, `0 B` d'EWRAM), `battle_live_ready.png` / `battle_live_enemy_defeated.png` vérifiés.
-* **Tests relancés sur ce correctif** : `tools/test_realgame.py` **`[ALL PASS]`**, `tools/test_title_intro.py --gif` **`[PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`, redémarrage à froid et World restauré). Les autres parcours décrits ci-dessous sont des validations historiques.
+* **Tests relancés sur ce correctif** : `tools/test_realgame.py` **`[ALL PASS]`**, comparaison SNES/GBA **`[PASS]`**, `tools/test_music_equivalence.py` **`[PASS]`**, `tools/test_sram_roundtrip.py` **`[PASS]`** (`CTS1`, `1 824 B`, redémarrage à froid et World restauré). Les autres parcours décrits ci-dessous sont des validations historiques.
 * **Correctifs récents (`189b7b8` → `b1cdb0f`)** :
   * `189b7b8` : `gba_world_reload_vram()` restaure les tiles/sprites World au retour de `MENU_MAIN → B → World`.
   * `eb3aa8a` : priorités `FieldObject` (`upper_priority` / `lower_priority`) corrigent le portail temporel de `Place 8`.

@@ -30,6 +30,7 @@ typedef struct TitleIntro {
     s16 fade_level;
     u8 fade_kind, fade_first, fade_count;
     bool flat, word, leaving, menu;
+    u8 object_count;
 } TitleIntro;
 static TitleIntro s_title_intro;
 
@@ -420,7 +421,10 @@ static void render_intro(bool has_save, u8 cursor)
     if (has_task(RUN_TITLE_DRAW_FOOT) && !t->menu) {
         draw_region(&index,3,120,208); draw_region(&index,4,184,208);
     }
-    for (unsigned i = index; i < 128; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
+    /* Setup hides all 128 entries. Only sprites published by the preceding
+     * frame can need hiding now; affine matrix slots live in attr3. */
+    for (unsigned i = index; i < t->object_count; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
+    t->object_count = (u8)index;
     if (t->menu) { gba_ui_title_menu(has_save,cursor); }
 }
 

@@ -306,6 +306,9 @@ static void step_track_modulation(MusicTrack *t)
     }
 }
 
+/* Keep the event interpreter in ROM. Inlining it into the IWRAM mixer costs
+ * over 1 KiB of stack headroom without helping the hot sample loop. */
+__attribute__((noinline))
 static void advance_track(MusicTrack *t)
 {
     if (!t->active) {
@@ -593,144 +596,150 @@ static inline s32 soft_limit(s32 x)
     return x;
 }
 
+
+/* Mix between sequencer ticks in small IWRAM chunks. This keeps the original
+ * tick boundaries, sample arithmetic and stereo sums, with only 256 bytes
+ * of scratch and fewer track-state loads than the sample/voice nested loop. */
+enum { MUSIC_CHUNK_SAMPLES = 32 };
+static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
+
+IWRAM_CODE __attribute__((target("arm"), noinline))
+static void mix_voice(MusicTrack *t, u32 count)
+{
+    if (!t->env_phase || !t->pcm) { return; }
+    u32 pos = t->pos_q12, step = t->step_q12, length = t->len_q12, span = t->span_q12;
+    u32 samples = t->len_samples, loop = t->loop_sample;
+    const s16 *pcm = t->pcm;
+    s32 env = t->env_q12;
+    unsigned phase = t->env_phase;
+    s32 gain_l = t->gain_l, gain_r = t->gain_r;
+    s32 attack = (t->atk + 1u) * 32u, decay = (t->dcy + 1u) * 3u;
+    s32 sustain = (t->sl + 1u) * 512u, release = t->sr;
+    /* Skip per-sample state/bounds dispatch only when neither can change
+     * anywhere in this chunk. The fallback handles every crossing. */
+    s32 delta = 0;
+    bool linear = false;
+    switch (phase) {
+    case 1: delta = attack; linear = env + delta * (s32)count < 4096; break;
+    case 2: delta = -decay; linear = env + delta * (s32)count > sustain; break;
+    case 3: delta = -release; linear = env + delta * (s32)count > 0; break;
+    case 4: delta = -44; linear = env + delta * (s32)count > 0; break;
+    }
+    if (linear && pos < length && length - pos > 4096 && step * count <= length - pos - 4096) {
+        for (u32 n = 0; n < count; n++) {
+            env += delta;
+            u32 idx = pos >> 12;
+            s32 s0 = pcm[idx], s1 = pcm[idx + 1];
+            s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
+            pos += step;
+            s32 shaped = (sample * env) >> 12;
+            s_mix_l[n] += (shaped * gain_l) >> 8;
+            s_mix_r[n] += (shaped * gain_r) >> 8;
+        }
+    } else {
+        for (u32 n = 0; n < count; n++) {
+            switch (phase) {
+            case 1:
+                env += attack;
+                if (env >= 4096) { env = 4096; phase = 2; }
+                break;
+            case 2:
+                env -= decay;
+                if (env <= sustain) { env = sustain; phase = 3; }
+                break;
+            case 3:
+                if (release) {
+                    env -= release;
+                    if (env <= 0) { env = 0; phase = 0; }
+                }
+                break;
+            case 4:
+                env -= 44;
+                if (env <= 0) { env = 0; phase = 0; }
+                break;
+            default: phase = 0; break;
+            }
+            if (!phase) { break; }
+            if (pos >= length) {
+                if (span) { do { pos -= span; } while (pos >= length); }
+                else { phase = 0; break; }
+            }
+            u32 idx = pos >> 12, next = idx + 1;
+            if (next >= samples) { next = loop < samples ? loop : idx; }
+            s32 s0 = pcm[idx], s1 = pcm[next];
+            s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
+            pos += step;
+            s32 shaped = (sample * env) >> 12;
+            s_mix_l[n] += (shaped * gain_l) >> 8;
+            s_mix_r[n] += (shaped * gain_r) >> 8;
+        }
+    }
+    t->pos_q12 = pos; t->env_q12 = env; t->env_phase = (u8)phase;
+}
+
 IWRAM_CODE
 void gba_music_mix_frame(void)
 {
     s_half ^= 1u;
-    if (s_half == 0u) {
-        restart_dma_ring();
-    }
-
+    if (!s_half) { restart_dma_ring(); }
     s8 *out_l = &s_buf_l[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     s8 *out_r = &s_buf_r[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
-
     if (!s_playing || s_paused) {
         memset(out_l, 0, MUSIC_BUF_SAMPLES);
         memset(out_r, 0, MUSIC_BUF_SAMPLES);
         return;
     }
-
-    for (u32 n = 0; n < MUSIC_BUF_SAMPLES; n++) {
-        /* Exact 5.25 ms step clock via fractional accumulator. */
-        if (s_tick_acc == 0u) {
+    u32 offset = 0;
+    while (offset < MUSIC_BUF_SAMPLES) {
+        if (!s_tick_acc) {
             s_tick_acc += STEP_PERIOD_M;
             fade_tick(&s_tempo);
             s32 tempo = fade_val(&s_tempo);
-            if (tempo < 1)   { tempo = 1; }
+            if (tempo < 1) { tempo = 1; }
             if (tempo > 255) { tempo = 255; }
             u16 sum = (u16)s_tempo_acc + (u16)tempo;
             s_tempo_acc = (u8)sum;
-            if (sum > 0xFFu) {
+            if (sum > 255) {
                 for (u32 i = 0; i < SONG_TRACKS; i++) {
-                    if (s_tracks[i].active) {
-                        advance_track(&s_tracks[i]);
-                    }
+                    if (s_tracks[i].active) { advance_track(&s_tracks[i]); }
                 }
             }
         }
-        s_tick_acc = (s_tick_acc >= 1000u) ? (s_tick_acc - 1000u) : 0u;
-
-        s32 acc_l = 0;
-        s32 acc_r = 0;
-
-        for (u32 i = 0; i < SONG_TRACKS; i++) {
-            MusicTrack *t = &s_tracks[i];
-            if (t->env_phase == 0u || t->pcm == NULL) {
-                continue;
-            }
-
-            switch (t->env_phase) {
-            case 1: /* attack */
-                t->env_q12 += (s32)((t->atk + 1u) * 32u);
-                if (t->env_q12 >= 4096) {
-                    t->env_q12 = 4096;
-                    t->env_phase = 2;
-                }
-                break;
-            case 2: /* decay */
-                t->env_q12 -= (s32)((t->dcy + 1u) * 3u);
-                {
-                    s32 sus = (s32)((t->sl + 1u) * 512u);
-                    if (t->env_q12 <= sus) {
-                        t->env_q12 = sus;
-                        t->env_phase = 3;
-                    }
-                }
-                break;
-            case 3: /* sustain */
-                if (t->sr != 0u) {
-                    t->env_q12 -= (s32)t->sr;
-                    if (t->env_q12 <= 0) {
-                        t->env_q12 = 0;
-                        t->env_phase = 0;
-                        continue;
-                    }
-                }
-                break;
-            case 4: /* release */
-                t->env_q12 -= 44;
-                if (t->env_q12 <= 0) {
-                    t->env_q12 = 0;
-                    t->env_phase = 0;
-                    continue;
-                }
-                break;
-            default:
-                continue;
-            }
-
-            u32 pos = t->pos_q12;
-            if (pos >= t->len_q12) {
-                if (t->span_q12 != 0u) {
-                    do {
-                        pos -= t->span_q12;
-                    } while (pos >= t->len_q12);
+        /* Preserve the legacy tick clock exactly, including its rounding. */
+        u32 count = (s_tick_acc + 999u) / 1000u;
+        if (count > MUSIC_BUF_SAMPLES - offset) { count = MUSIC_BUF_SAMPLES - offset; }
+        if (count > MUSIC_CHUNK_SAMPLES) { count = MUSIC_CHUNK_SAMPLES; }
+        memset(s_mix_l, 0, count * sizeof(s32));
+        memset(s_mix_r, 0, count * sizeof(s32));
+        for (u32 i = 0; i < SONG_TRACKS; i++) { mix_voice(&s_tracks[i], count); }
+        for (u32 n = 0; n < count; n++) {
+            s32 acc_l = s_mix_l[n], acc_r = s_mix_r[n];
+            if (s_sfx.frames_left > 0u) {
+                s_sfx.frames_left--;
+                s_sfx.phase_q16 += s_sfx.step_q16;
+                s32 ns = (s32)s_sfx.step_q16 + s_sfx.sweep_q16;
+                if (ns > 200) { s_sfx.step_q16 = (u32)ns; }
+                s32 w = 0;
+                if (s_sfx.kind == 0u) {
+                    w = (s_sfx.phase_q16 & 0x8000u) ? 40 : -40;
+                } else if (s_sfx.kind == 1u) {
+                    s32 p = (s32)((s_sfx.phase_q16 >> 8) & 0xFFu);
+                    w = (p < 128 ? p - 64 : 192 - p);
                 } else {
-                    t->env_phase = 0;
-                    continue;
+                    u32 bit = (s_sfx_lfsr ^ (s_sfx_lfsr >> 1)) & 1u;
+                    s_sfx_lfsr = (s_sfx_lfsr >> 1) | (bit << 14);
+                    w = (s_sfx_lfsr & 1u) ? 36 : -36;
                 }
+                s32 sv = (w * (s32)s_sfx.vol) >> 7;
+                acc_l += (sv << 10);
+                acc_r += (sv << 10);
             }
 
-            /* Linear interpolation between sample[i] and sample[i+1]. */
-            u32 idx  = pos >> 12;
-            u32 next = idx + 1u;
-            if (next >= t->len_samples) {
-                next = (t->loop_sample < t->len_samples) ? t->loop_sample : idx;
-            }
-            s32 s0 = t->pcm[idx];
-            s32 s1 = t->pcm[next];
-            s32 frac = (s32)(pos & 0x0FFFu);
-            s32 sample = s0 + (((s1 - s0) * frac) >> 12);
-
-            t->pos_q12 = pos + t->step_q12;
-
-            s32 shaped = (sample * t->env_q12) >> 12;
-            acc_l += (shaped * t->gain_l) >> 8;
-            acc_r += (shaped * t->gain_r) >> 8;
+            out_l[offset + n] = (s8)soft_limit(acc_l >> 10);
+            out_r[offset + n] = (s8)soft_limit(acc_r >> 10);
         }
-
-        if (s_sfx.frames_left > 0u) {
-            s_sfx.frames_left--;
-            s_sfx.phase_q16 += s_sfx.step_q16;
-            s32 ns = (s32)s_sfx.step_q16 + s_sfx.sweep_q16;
-            if (ns > 200) { s_sfx.step_q16 = (u32)ns; }
-            s32 w = 0;
-            if (s_sfx.kind == 0u) {
-                w = (s_sfx.phase_q16 & 0x8000u) ? 40 : -40;
-            } else if (s_sfx.kind == 1u) {
-                s32 p = (s32)((s_sfx.phase_q16 >> 8) & 0xFFu);
-                w = (p < 128 ? p - 64 : 192 - p);
-            } else {
-                u32 bit = (s_sfx_lfsr ^ (s_sfx_lfsr >> 1)) & 1u;
-                s_sfx_lfsr = (s_sfx_lfsr >> 1) | (bit << 14);
-                w = (s_sfx_lfsr & 1u) ? 36 : -36;
-            }
-            s32 sv = (w * (s32)s_sfx.vol) >> 7;
-            acc_l += (sv << 10);
-            acc_r += (sv << 10);
-        }
-
-        out_l[n] = (s8)soft_limit(acc_l >> 10);
-        out_r[n] = (s8)soft_limit(acc_r >> 10);
+        offset += count;
+        u32 elapsed = count * 1000u;
+        s_tick_acc = s_tick_acc > elapsed ? s_tick_acc - elapsed : 0;
     }
 }
