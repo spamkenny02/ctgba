@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from gba_probe import GbaProbe
+from test_leene_progress import walk_to
 import headless_test as ht
 from test_sram_roundtrip import fw, set_sram
 
@@ -13,6 +14,8 @@ def play(p, sequence):
     for token in sequence.split():
         if token.isdigit():
             p.gba.run(int(token))
+        elif token[0] in "UDLR":
+            walk_to(p, keys[token[0].lower()], int(token[1:]))
         elif token.startswith("A"):
             for _ in range(int(token[1:])):
                 p.gba.tap(ht.BTN_A, hold=25, wait=100)
@@ -29,9 +32,11 @@ def field(p, label, place):
 
 
 def castle(p):
-    play(p, "u120 a25 480 u2110 r660 u1610 u950 300 r120 520 u100 r110 480 "
-            "u95 r110 480 u100 r110 460 d450 l230 d850 l1320 d24 A12 d420 "
-            "l1080 u1450 r224 u270 a25 640 u595 l167 u400 1700")
+    # Turn at the east corridor, then climb all four staircases.
+    play(p, "u120 a25 480 U520 R648 u1300 300 r120 520 u100 r110 480 "
+            "u95 r110 480 u100 r110 460")
+    # Approach the reunion trigger from below the bed.
+    play(p, "d250 L840 d340 L680 u200 U794 L649 u80 800")
     raw = field(p, "reunion", 0x7A)
     # mGBA OAM. Marle occupies the third palette behind Lucca and Crono.
     rows = [raw[i] for i in range(0xC00, 0x1000, 8)
@@ -47,11 +52,11 @@ def castle(p):
 def canyon(p):
     play(p, "u74 a30 590")
     field(p, "canyon", 0x70)
-    play(p, "u710 l875 u1050")
+    play(p, "u710 L192 u850")
     assert fw(p, p.snapshot()) == "BattleGfxFrameWork"
     play(p, "A95")
     field(p, "ladder", 0x70)
-    play(p, "l336 u880 r470 u740 d192 r287 u860 1250")
+    play(p, "L134 u570 r160 u280 1250")
     assert fw(p, p.snapshot()) == "BattleGfxFrameWork"
     for _ in range(400):
         play(p, "a25")
@@ -61,7 +66,7 @@ def canyon(p):
         if fw(p, p.snapshot()) == "FieldFrameWork":
             break
     field(p, "bridge", 0x70)
-    play(p, "A4 u570 r1100 d92 r764 d716 r1060 980")
+    play(p, "A4 u300 r440 D78 r400 D218 r360 480")
     field(p, "gate", 0x71)
     flight = False
     for _ in range(220):

@@ -77,6 +77,14 @@ La ROM Linux de 17 427 984 octets a pour SHA-256 `9b1790e8cf44868d06d580980059e2
 
 Le parcours depuis le titre passe par le tunnel, gagne le premier combat et retrouve le terrain avec 61 PV. Le menu principal, les écrans de sauvegarde et la reprise sur la carte du monde passent le test SRAM.
 
+#### Reprises CTS2 après accélération du terrain
+
+Sur 9b1790e8, les durées fixes de marche faisaient dépasser plusieurs embranchements. Le test `tools/test_marle_return.py` relâche les directions à des coordonnées précises dans les couloirs et aux échelles. Les contrôles sur le groupe et le scénario sont conservés.
+
+- Depuis une copie de `savafteryakra.sav`, la montée vers la chambre 0x7A, la visibilité de Marle dans la moitié haute et sa réintégration dans le groupe 1/3/2 sont vérifiées. Le scénario atteint 33.
+- Depuis une copie distincte de `savcanyonback.sav` avec `--canyon`, les deux combats, le portail, le tunnel et le retour à la fête en 1000 AD passent. Après le départ de Lucca, le scénario atteint 39 et le groupe vaut 3/4/255.
+- Diagnostic séparé depuis un état intermédiaire de cette ROM après le second combat. À défilement constant (0, 23), le coffre du canyon en colonne 6, ligne 5 passe de 01FE à 01FF. Les quatre cellules vidéo changent aux décalages 664, 666, 728 et 730 du bloc 28. Le dialogue confirme un Tonique. La porte de la chambre n’a pas donné de changement mesurable lors de l’essai séparé.
+
 ### Mesures du rendu direct
 
 Les essais isolés partent de 62bbb0b9. Avec le cache des palettes et le masquage limité aux emplacements OAM libérés (8a3aac5f), le dialogue atteint 53,68 mises à jour/s, la marche 55,99 et la fête 29,15 (+1,7 %). Le départ à 10 VBlank bloque en marche. En le remplaçant par 3 sur les deux ROM, les parcours concordent. La suppression de la division du nombre de poses (b46f3f8f) reproduit exactement les durées initiales sur les trois scènes. Ces deux changements ont été écartés.
