@@ -29,3 +29,15 @@ Lecture de [67ea795](https://github.com/glennleon2/grandleon-advance/tree/67ea79
 | Son | Tampons de 304 échantillons par canal, sortie FIFO par DMA dans `gba_music.c` | Séquenceur dédié et mixage ARM de 224 échantillons par image selon `docs/audio.md` |
 
 La séparation entre logique et rendu explique le résidu « mp ». Le moteur écrit « Blue Imp » en colonnes 1 à 8. La première commande recouvre seulement les colonnes 0 à 6. Le rendu GBA doit donc masquer les colonnes 7 et 8 quand la première commande est ouverte et la deuxième fermée. Le nom de l'ennemi reste intact dans le moteur. De même, un voyage peut aboutir en 600 AD alors que l'effet graphique intermédiaire reste à porter.
+
+## Ce que Butano peut apporter au rendu
+
+[Butano](https://github.com/GValiente/butano) fournit une [boucle centrale](https://github.com/GValiente/butano/blob/master/butano/src/bn_core.cpp) qui coordonne préparation et transfert des ressources graphiques. Ses [tuiles de sprites](https://gvaliente.github.io/butano/classbn_1_1sprite__tiles__ptr.html) et ses [cartes de décor](https://gvaliente.github.io/butano/classbn_1_1regular__bg__map__ptr.html) peuvent être partagées. Ici, le moteur C utilise déjà ses propres données en ROM, son découpage de la VRAM et ses interruptions. Une adoption complète demanderait de réconcilier ces choix avec les gestionnaires C++ de Butano, notamment pour le tunnel et les deux canaux DMA du son.
+
+Avec la ROM et l'ELF correspondants dans build, lancer `python3 tools/profile_field_uploads.py`. Sur 5bc5c383, le script laisse le dialogue de la maison ouvert et compare 600 paires d'images consécutives dans mGBA. Les blocs de carte 24 à 31 restent identiques. Les tuiles OBJ changent sur 7 images et l'OAM sur 7. Le symbole précédant le compteur ordinal est gba_field_stream_layers dans 174 échantillons et write_figure_tile_1d dans 62. Ces relevés à phase fixe ne mesurent ni le temps CPU ni les écritures à contenu identique.
+
+1. Commencer par [les cartes](src/gba_field_rom.c). La boucle de défilement parcourt jusqu'à 2 × 32 × 22 entrées par appel. Conserver le défilement au pixel, actualiser les bandes découvertes et les cellules modifiées par script, même à caméra fixe. Invalider les deux couches au changement de lieu ou après réutilisation de leur VRAM.
+2. Pour [les sprites](src/real_main.c), conserver les quatre tuiles d'une pièce 16×16 quand leur source et leurs retournements sont inchangés. Séparer mouvement et changement de pose. Invalider à la réaffectation d'un emplacement. Conserver d'abord le tri et les priorités OAM existants.
+3. Avant généralisation, comparer le rendu image par image à état de jeu égal, contrôler les portes animées, la parallaxe, le retour de combat et la reprise après menu. Mesurer les écritures et les mises à jour logiques par seconde en mouvement, puis revérifier la cadence audio. Il reste 15 068 octets d'EWRAM sur cette version.
+
+Aucune dépendance Butano ni cache supplémentaire dans 5bc5c383.
