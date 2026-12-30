@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le titre et les chargements de cartes de la démo arrêtent maintenant le timer et les deux DMA audio avant les transitions où le mixeur peut rester plusieurs images sans produire. Le FIFO est vidé et la reprise attend que le premier demi-tampon soit rempli. Le build et la régression mGBA passent. Le niveau agrégé mesuré à l'entrée dans Field passe de 4 120 à 3 061 RMS dans le même scénario. La ROM mesure 17 434 612 octets, header 0x96/checksum 0xF0 et pile libre de 4 872 octets.
+
 Chaque source DMA possède 32 octets de silence après ses deux demi-tampons, pour absorber une avance d'un FIFO à la limite du tampon. Le build et les deux régressions `test_realgame.py` et `test_title_audio.py` passent. Le RMS du titre sur la fenêtre de démarrage passe de 120,2 à 93,9 dans le même core mGBA. Cette mesure seule ne quantifie pas le bruit retiré. La marge protège une lecture anticipée normale, pas un retard arbitraire du producteur. Pile IWRAM libre de 4 872 octets.
 
 Le vibrato utilise le même oscillateur progressif que le trémolo, avec délai, forme, croissance et étendue de hauteur des pistes musicales. Le premier prototype perdait une image de titre à f1183. L'intégration directe du calcul de l'oscillateur dans le traitement du tick rétablit les phases attendues aux points contrôlés f1200 et f2100. ROM de 17 434 548 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 4 936 octets.

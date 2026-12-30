@@ -22,6 +22,7 @@
 
 extern void gba_music_init(void);
 extern void gba_music_mix_frame(void);
+extern void gba_music_suspend_output(void);
 extern bool gba_run_title_screen(void);
 extern Flow GameMain(void);
 extern void FieldFrameWork(void);
@@ -268,6 +269,7 @@ void gba_run_title_demo(void)
     gba_video_set_scroll(2, 0, 0);
 
     for (u32 i = 0; i < 4u; i++) {
+        gba_music_suspend_output();
         if (!gba_field_load_place(k_demo_places[i], &s_place_cache)) { continue; }
         bool bg1_front = gba_field_bg1_front();
         REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 2 : 1);

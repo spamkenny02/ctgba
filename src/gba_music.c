@@ -692,12 +692,23 @@ static void restart_dma_ring(void)
     REG_DMA2CNT = DMA_ENABLE | DMA_AT_FIFO | DMA_32 | DMA_REPEAT | DMA_DST_FIXED | DMA_SRC_INC;
 }
 
+/* Stop DMA before a transition that can miss multiple producer frames.
+ * The next mix primes half 0 before restarting the timer and DMA. */
+void gba_music_suspend_output(void)
+{
+    REG_TM0CNT = 0;
+    REG_DMA1CNT = 0;
+    REG_DMA2CNT = 0;
+    REG_SNDDSCNT = SDS_A100 | SDS_AL | SDS_ATMR0 | SDS_ARESET |
+                   SDS_B100 | SDS_BR | SDS_BTMR0 | SDS_BRESET;
+    s_half = 0;
+}
+
 void gba_music_init(void)
 {
     memset(s_tracks, 0, sizeof(s_tracks));
     memset(s_buf_l, 0, sizeof(s_buf_l));
     memset(s_buf_r, 0, sizeof(s_buf_r));
-    s_half = 0;
     s_quant_error_l = s_quant_error_r = 0;
     s_tick_acc = 0;
     s_paused = false;
@@ -705,13 +716,8 @@ void gba_music_init(void)
     fade_set(&s_tempo, 94);
 
     REG_SNDSTAT  = SSTAT_ENABLE;
-    REG_SNDDSCNT = SDS_A100 | SDS_AL | SDS_ATMR0 | SDS_ARESET |
-                   SDS_B100 | SDS_BR | SDS_BTMR0 | SDS_BRESET;
-
-    REG_TM0CNT = 0;
+    gba_music_suspend_output();
     REG_TM0D   = MUSIC_TM0_RELOAD;
-    REG_DMA1CNT = 0;
-    REG_DMA2CNT = 0;
     /* The first mixer call fills half 0. Start reading it on the next
      * call, while the producer fills half 1. Boot can take many frames. */
 }

@@ -11,6 +11,7 @@
 
 extern void gba_music_play(u8 song_id);
 extern void gba_music_mix_frame(void);
+extern void gba_music_suspend_output(void);
 
 enum { TITLE_TASKS = 16, TITLE_REGIONS = 12, WORD_COLUMNS = 33,
        WORD_FIRST_TILE = 316, TITLE_SAMPLE_PHASES = 49,
@@ -509,6 +510,7 @@ bool gba_run_title_screen(void)
     extern bool gba_save_exists(void);
     extern void gba_run_title_demo(void);
 restart_title:
+    gba_music_suspend_output();
     set_up_title();
     bool has_save = gba_save_exists();
     u8 cursor = 0;
@@ -544,6 +546,7 @@ restart_title:
         VBlankIntrWait(); gba_video_set_brightness((u8)light);
         gba_music_mix_frame(); gba_video_vblank_flush();
     }
+    gba_music_suspend_output();
     gba_ui_clear(); hide_oam(); REG_DISPCNT &= ~DCNT_WIN0;
     if (s_title_intro.leaving || idle >= 720) {
         gba_run_title_demo(); goto restart_title;
