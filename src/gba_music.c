@@ -195,20 +195,14 @@ static void update_track_gains(MusicTrack *t)
 
 static u32 pitch_to_step_q12(s32 pitch)
 {
-    if (pitch <= 0) {
-        return 0u;
-    }
-    if (pitch > 16383) {
-        pitch = 16383;
-    }
-    return ((u32)pitch * RATE_32K_TO_18K) >> 12;
+    /* The DSP pitch register wraps at 14 bits. */
+    return (((u32)pitch & 0x3FFFu) * RATE_32K_TO_18K) >> 12;
 }
 
 static s32 compute_base_pitch(const MusicTrack *t, u8 note)
 {
-    int semitone = (int)note + (int)t->transpose;
-    if (semitone < 0)  { semitone = 0; }
-    if (semitone > 95) { semitone = 95; }
+    /* Raw event and drum notes use the driver's ten-semitone offset. */
+    unsigned semitone = (u8)(note + t->transpose - 10);
 
     int base   = (int)note_pitches[semitone % SEMITONES];
     int octave = semitone / SEMITONES;
@@ -220,7 +214,7 @@ static s32 compute_base_pitch(const MusicTrack *t, u8 note)
         pitch += base;
     }
     if (octave > 4) {
-        pitch <<= (octave - 4);
+        pitch = (u16)((u32)pitch << (octave - 4));
     } else if (octave < 4) {
         pitch >>= (4 - octave);
     }
