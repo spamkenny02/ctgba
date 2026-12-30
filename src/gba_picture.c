@@ -18,6 +18,7 @@
 #include "btlgfx/btlgfx_figures.h"
 #include "btlgfx/btlgfx_screen.h"
 #include "btlgfx/btlgfx_menus.h"
+#include "field/field.h"
 #undef OBJECT_LEADER
 #include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
@@ -41,6 +42,17 @@ static Tile s_scratch_tile[4];
 /* Pose identity for each native double-buffered fighter room. Art stays in ROM. */
 static u8 s_battle_poses[FIGHTERS][FIGURE_ROOMS];
 static u32 s_battle_pose_valid;
+/* One ROM source per physical OBJ tile, including the mirror flag.
+ * Zero means invalid, one means the transparent tile. ROM is immutable. */
+extern TileSet battle_sprite_tiles;
+static EWRAM_BSS u32 s_battle_sources[EFFECT_TILES];
+
+static void forget_battle_sources(TileSet *set, u32 first, u32 count)
+{
+    if (set != &battle_sprite_tiles || first >= EFFECT_TILES) { return; }
+    if (count > EFFECT_TILES - first) { count = EFFECT_TILES - first; }
+    memset(s_battle_sources + first, 0, count * sizeof(u32));
+}
 /* Packed GBA entries for the currently published native Battle text page. */
 static u16 s_battle_window_text[6][32];
 static Cell s_scratch_cells[64];
@@ -55,7 +67,6 @@ extern TileSet world_wide_clouds_set;
 extern TileSet world_sprite_tiles;
 extern TileSet world_ground_tiles;
 extern TileSet effect_layer_tiles;
-extern TileSet battle_sprite_tiles;
 extern TileSet scene_over_tiles;
 extern TileSet scene_sprite_tiles;
 extern TileSet scene_fine_tiles;
@@ -352,6 +363,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
 void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
 {
     if (set == NULL || tiles == NULL || count == 0u) { return; }
+    forget_battle_sources(set, first, count);
     if (set == &scene_fine_tiles) {
         /* Text BG0 supports 512 8bpp tiles in the same 32 KiB ground area. */
         for (u32 t = 0; t < count && first + t < 512u; t++) {
@@ -426,6 +438,7 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
         }
         return;
     }
+    forget_battle_sources(set, first, count);
     if (set == &battle_sprite_tiles && first == 0u) { s_battle_pose_valid = 0u; }
     if (set == &menu_front_tiles && (first + count) > 0x1C0u && first < 0x340u) {
         u32 lo = (first > 0x1C0u) ? first : 0x1C0u;
@@ -588,22 +601,35 @@ static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
         art = block(&figure_tiles, look->figure);
     }
     for (unsigned q = 0; q < quarters; q++) {
-        Tile tile = { 0 };
+        const Tile *source = NULL;
+        bool flip = false;
         if (part != NULL) {
             u16 wanted = part->tiles[q];
             unsigned number = wanted & POSE_TILE;
-            if (number != 0u && number < art.size / sizeof(Tile)) {
-                const Tile *source = (const Tile *)(const void *)art.at + number;
-                for (u32 y = 0; y < 8u; y++) {
-                    for (u32 x = 0; x < 8u; x++) {
-                        tile.dots[y][x] = source->dots[y][(wanted & POSE_TILE_FLIPPED) ? 7u - x : x];
-                    }
-                }
+            if (number && number < art.size / sizeof(Tile)) {
+                source = (const Tile *)(const void *)art.at + number;
+                flip = (wanted & POSE_TILE_FLIPPED) != 0;
             }
         } else if (logical + offsets[q] < BATTLE_COMMON_TILES) {
-            tile = battle_common_tiles[logical + offsets[q]];
+            source = &battle_common_tiles[logical + offsets[q]];
         }
-        write_tile_vram_4bpp(4u, physical + q, &tile);
+        u32 key = source ? (u32)(uintptr_t)source | (flip ? 0x80000000u : 0u) : 1u;
+        if (s_battle_sources[physical + q] == key) { continue; }
+        s_battle_sources[physical + q] = key;
+        if (!source) {
+            static const Tile empty = { 0 };
+            write_tile_vram_4bpp(4u, physical + q, &empty);
+        } else if (!flip) {
+            write_tile_vram_4bpp(4u, physical + q, source);
+        } else {
+            Tile mirrored;
+            for (u32 y = 0; y < 8u; y++) {
+                for (u32 x = 0; x < 8u; x++) {
+                    mirrored.dots[y][x] = source->dots[y][7u - x];
+                }
+            }
+            write_tile_vram_4bpp(4u, physical + q, &mirrored);
+        }
     }
     return true;
 }
@@ -1017,3 +1043,22 @@ void picture_line_set(LineSet s, unsigned l, u8 lay) { (void)s; (void)l; (void)l
 void picture_line_set_tall(LineSet s, int l, u8 lay) { (void)s; (void)l; (void)lay; }
 void picture_line_set_beside(LineSet s, int l, u8 lay) { (void)s; (void)l; (void)lay; }
 void picture_line_sets_off(LineSet s) { (void)s; }
+
+void __real_BattleGfxShowScreen(void);
+
+/* GBA draws the battle panel directly in BG2. The SNES per-line scroll,
+ * window and colour tables are not consumed by picture_send. Retain the
+ * native setup and teardown, map drift, fades and effect map selection. */
+void __wrap_BattleGfxShowScreen(void)
+{
+    if (battle_screen.stage != STAGE_WHOLE) {
+        __real_BattleGfxShowScreen();
+        return;
+    }
+    FieldBattlePicture();
+    picture.brightness = battle_look.brightness;
+    picture.off = battle_look.brightness == 0;
+    picture.layer[LAYER_3].tiles = screen_effect.layers_taken ? &effect_layer_tiles : &field_over_tiles;
+    picture.layer[LAYER_3].map = screen_effect.layers_taken ? &effect_layer_map : &field_maps[LAYER_3];
+    FieldCutShow();
+}

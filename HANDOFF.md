@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,40 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Performances du Dragon Tank
+
+La ROM jouable `411a5e55` garde en EWRAM la référence de la tuile ROM et son orientation pour chaque emplacement OBJ de combat. Les écritures et effacements invalident les entrées concernées. En phase `STAGE_WHOLE`, le rendu garde la luminosité, la sélection de la couche des effets et les appels Field. Il évite de produire les tables SNES par ligne que le moteur GBA ignore. Les phases d’entrée et de sortie conservent le chemin natif. Les effets SNES par ligne restent à porter.
+
+| Mesure mGBA | Avant | Cache seul | Cache et rendu simplifié |
+|---|---:|---:|---:|
+| Diagnostic, 90 intervalles sur le pont | 151 VBlank | 151 | 151 |
+| Diagnostic, 90 intervalles contre le Dragon Tank | 1 582 VBlank | 1 218 | 483 |
+| ROM jouable, 90 intervalles du compteur de combat | 1 618 VBlank | — | 484 |
+
+Dans la ROM jouable, après 350 VBlank sans saisie depuis la capture initiale du combat, la cadence passe de 3,32 à 11,11 mises à jour/s. Le 95ᵉ percentile passe de 21 à 8 VBlank. Les trois séries de `tools/bench_field.py` donnent 54,46 / 57,19 / 36,72 Hz sur `229d2f6f` et 54,46 / 57,19 / 37,86 Hz sur `411a5e55` (repos, marche, place). Le parcours en forêt prend désormais son virage à x = 150 pour éviter de manquer le combat après un changement de cadence.
+
+Pour générer le diagnostic autonome sous Linux, utiliser la sauvegarde du bureau du superviseur en emplacement 1. La cartouche `build/bench_guardia.gba` contient une copie privée de cet emplacement. La conserver hors Git. Les temporisateurs 2 et 3 mesurent les intervalles entre lectures des touches, avec le son actif. Seul le résultat `STAGE 00005` valide les deux séquences. Convertir en Hz en multipliant 90 par 59,7275 puis en divisant par le nombre de VBlank affiché.
+
+```sh
+GUARDIA_SAVE=/chemin/vers/savdragontank.sav bash tools/build_linux.sh
+```
+
+**Mesure MiSTer, cœur GBA.** Les diagnostics temporaires de référence `7db673f7` et optimisé `32363fdd` affichent tous deux le stade 5. Le pont reste à 151 VBlank et le combat passe de 1 582 à 483 VBlank, soit de 3,40 à 11,13 Hz (×3,28). Ces valeurs mesurent la boucle de jeu pendant le début du combat. La victoire complète et la fuite ont été vérifiées sous mGBA. Pas de validation à l’oreille.
+
+### Fuite de Guardia et arrivée en 2300 AD
+
+```sh
+python3 tools/test_dragon_tank.py /chemin/vers/savdragontank.sav --future
+```
+
+La ROM `411a5e55` occupe 17 428 512 octets. L’en-tête est valide, il reste 28 348 octets d’EWRAM et 7 620 octets pour la pile IWRAM. La régression `tools/test_realgame.py` passe. Le parcours de la fête au bureau reste un test séparé. Il attend désormais l’entrée en combat du garde avant de contrôler la position des sprites.
+
+Depuis la sauvegarde du bureau, le Dragon Tank tombe avec 74 PV pour Crono et 73 pour Lucca. Le test vérifie les 500 G et le retour du contrôle. Après les trois escaliers à gauche, les gardes donnent l’alarme dans le château (0x15). Marle rejoint le groupe, qui atteint la forêt (0x13, scénario 48), la clairière (0x14, scénario 51), le tunnel puis le dôme de Bangor (0xD0). Après le dernier dialogue, descendre directement. Une pression de plus sur A peut réactiver le portail. La sortie mène au monde 2 en état libre.
+
+Vérification complémentaire sous mGBA, via L+R et l’emplacement 1 du menu. Reprise à froid de « Beyond the Ruins » sur le monde 2, scénario 51. La sauvegarde locale `sav2300.sav` contient un bloc CTS2 de 1 824 octets, CRC-32 `54192931`. Les noms personnalisés issus des tests précédents sont conservés.
+
+Sur MiSTer, une troisième cartouche temporaire (`1eac5e0c`) charge une copie de cet emplacement au démarrage et maintient droite pendant 25 lectures de la manette à partir de la 450ᵉ. Les captures montrent la carte du futur, puis le groupe aligné vers la droite après le déplacement. Ce test utilise la copie embarquée, sans vérifier le stockage SRAM physique. Le MiSTer est revenu au menu. La ROM permanente `CTGBA.gba` reste `2e66268d`.
 
 ### Évasion et Dragon Tank
 

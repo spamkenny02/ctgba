@@ -58,10 +58,29 @@ compile src/gba_scene_compact.c build/local/gba_scene_compact.o
 arm-none-eabi-ar d build/libct_scene.a scene_sprites.o warp.o
 arm-none-eabi-ar rcs build/libct_scene.a build/local/gba_scene_compact.o
 out=build/ct_gba_realgame
+if [[ -n ${GUARDIA_SAVE:-} ]]; then
+    # Embed a private copy only in the standalone, non-interactive benchmark.
+    python3 - "$GUARDIA_SAVE" <<'PY'
+from pathlib import Path
+import struct, sys, zlib
+slot = Path(sys.argv[1]).read_bytes()[0x100:0x900]
+if len(slot) < 12:
+    sys.exit("Missing CTS2 slot 1")
+magic, size, crc = struct.unpack_from("<4sII", slot)
+data = slot[12:12+size]
+if magic != b'CTS2' or size != 1824 or len(data) != size or zlib.crc32(data) != crc:
+    sys.exit("Expected a valid CTS2 slot 1")
+Path("build/guardia_slot.inc").write_text(",".join(map(str, data)))
+PY
+    compile tools/bench_guardia.c build/local/bench_guardia.o -Ibuild
+    objs+=(build/local/bench_guardia.o)
+    objs+=(-Wl,--wrap=gba_input_poll,--wrap=gba_input_held,--wrap=gba_run_title_screen,--wrap=nshvc_save_read)
+    out=build/bench_guardia
+fi
 arm-none-eabi-gcc -mcpu=arm7tdmi -mthumb -mthumb-interwork -specs=gba_ct.specs -Wl,-Map,"$out.map" \
     "${objs[@]}" build/system/{ct_flow,ct_game,circle_window,four_corner_window,window_wipe}.o \
     build/world/text_{codes,digits,glyphs,inserts,reader,start}.o -Wl,--start-group \
-    build/libct_{field,battle,btlgfx,menu,world,scene,data}.a -Wl,--end-group -Wl,--wrap=BattleGiveBackPoints -Wl,--wrap=FieldSpritesShow -Wl,--wrap=MapSetTile,--wrap=MapCopyBlock,--wrap=MapLayersLoad,--wrap=MapTreasuresPlane \
+    build/libct_{field,battle,btlgfx,menu,world,scene,data}.a -Wl,--end-group -Wl,--wrap=BattleGiveBackPoints -Wl,--wrap=FieldSpritesShow,--wrap=BattleGfxShowScreen -Wl,--wrap=MapSetTile,--wrap=MapCopyBlock,--wrap=MapLayersLoad,--wrap=MapTreasuresPlane \
     -L"$LIBTONC/lib" -ltonc -lm ${GBA_LDFLAGS:-} -o "$out.elf"
 arm-none-eabi-size "$out.elf"
 arm-none-eabi-objcopy -O binary "$out.elf" "$out.gba"

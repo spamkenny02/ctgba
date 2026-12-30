@@ -33,7 +33,7 @@ def replay(p, save, escape=False):
             play(p, direction + "4 24")
     play(p, "a24 520")
     check("forest", "FieldFrameWork", 0x13, 39)
-    play(p, "u440 r490 u640 r115 u125 l328 u200 l445 u340 260")
+    play(p, "u440 r490 u640 r115 u125 l328 u200 L150 u340 260")
     check("hetake", "BattleGfxFrameWork", 0x13, 39)
     play(p, "A130")
     check("clearing", "FieldFrameWork", 0x13, 39)
@@ -76,14 +76,20 @@ def replay(p, save, escape=False):
         # Wait for Lucca instead of provoking the guards at the cell door.
         play(p, f"A{398 - (tap + 1)}")
         check("rescue", "FieldFrameWork", 0x1e, 46)
-        play(p, "d52 l130 d170 350 r58 d120 400 d72 l130 A2 r116 d410 l1150 350 A38")
+        play(p, "d52 l130 d170 350 r58 d120 400 d72 l130 A2 r116 d410 l1150 350")
+        # Sample the guard before faster battles can finish between checks.
+        for taps in range(91):
+            if fw(p, p.snapshot()) == "BattleGfxFrameWork":
+                play(p, "250")
+                break
+            play(p, "A1")
         check("guard", "BattleGfxFrameWork", 0x48, 46)
         # With the menu above the fight, Crono's feet used to be at y=175.
         raw = p.snapshot()
         rows = [raw[i] for i in range(0xc00, 0x1000, 8)
                 if not raw[i + 1] & 2 and raw[i + 5] >> 4 == 5]
         assert rows and max(rows) + 16 <= 160, rows
-        play(p, "A53 R512 u410 l650 200 l25 A3 d58 l260 340 A4 d35 l310 350 "
+        play(p, f"A{91 - taps} R512 u410 l650 200 l25 A3 d58 l260 340 A4 d35 l310 350 "
                 "u40 l230 350 l1540 400 l206 u240 r395 370")
         check("shields", "BattleGfxFrameWork", 0x48, 46)
         play(p, "A320 u170 r470 370 r260 u300 l290 400")

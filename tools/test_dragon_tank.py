@@ -112,12 +112,50 @@ def replay(p, save):
     print("[PASS] Dragon Tank defeated, +500 G and bridge control restored")
 
 
+def future(p):
+    """Continue from the victorious bridge, without changing game memory."""
+    g = p.gba
+
+    def check(label, engine, place, story):
+        raw = p.snapshot()
+        got = fw(p, raw), p.read_u16(p.syms["s_last_place"], raw), p.read_u8(p.syms["game"] + 1248, raw)
+        assert got == (engine, place, story), (label, got)
+        g.screenshot(f"escape_{label}.png")
+        print(label, got, flush=True)
+
+    # Enter the tower and take the left stairs on all three landings.
+    play(p, "l650 350 l90 380 l90 380 l90 380 d430 380")
+    check("alarm", "FieldFrameWork", 0x15, 46)
+    play(p, "A8 d330 320 d150 r600 270 A8 r180 d180 450 A42 A16")
+    check("forest", "FieldFrameWork", 0x13, 48)
+    play(p, "A8 r580 d37 r410 340 A40")
+    check("gate", "FieldFrameWork", 0x14, 51)
+    play(p, "r56 a20 650 A5")
+    check("flight", "show_flight", 0xd0, 51)
+    play(p, "1600 A4 700 A3 470 d520 340 A2")
+    check("bangor", "FieldFrameWork", 0xd0, 51)
+    # A further A press at this point would send the party back through the Gate.
+    raw = p.snapshot()
+    party = p.syms["field_party"]
+    assert p.read_u8(party + 20, raw)
+    members = p.read_bytes(party, 3, raw)
+    assert all(i < 64 for i in members)
+    assert [p.read_u8(p.syms["field_objects"] + 96*i + 2, raw) for i in members] == [0, 2, 1]
+    play(p, "d680 460")
+    check("2300", "WorldFrameWork", 0xd0, 51)
+    assert p.read_bytes(p.syms["world_map"], 2) == bytes([2, 1])
+    print("[PASS] Guardia escape, Bangor Dome and 2300 AD world map")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("save", type=Path)
+    parser.add_argument("--future", action="store_true", help="Escape to 2300 AD after victory")
     args = parser.parse_args()
     probe = GbaProbe()
     try:
         replay(probe, args.save)
+        if args.future:
+            future(probe)
     finally:
         probe.close()
