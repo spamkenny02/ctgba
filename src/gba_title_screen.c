@@ -44,6 +44,8 @@ typedef struct TitleIntro {
     u8 pending_count, shown_count;
     bool skipping;
     TitleDraw pending[TITLE_REGIONS], shown[TITLE_REGIONS];
+    s16 along, aside, pend_scroll_y;
+    s16 shown_along, shown_aside, shown_pend_scroll_y;
 } TitleIntro;
 static TitleIntro s_title_intro;
 
@@ -197,6 +199,13 @@ static void run_routine(u8 task)
         unsigned magnitude = cosine < 0 ? (unsigned)-cosine : (unsigned)cosine;
         s16 offset = (s16)(((magnitude * t->swing_width) >> 8) >> 2);
         t->angle = (s16)(512 + (cosine < 0 ? -offset : offset));
+        s32 size = t->words[0];
+        t->along = (s16)((sine(t->angle + 256) * size >> 8) + 1);
+        s16 vertical = sine(t->angle);
+        s32 aside = (vertical < 0 ? (unsigned)-vertical : (unsigned)vertical) * (u32)size >> 8;
+        if (vertical < 0) { aside = -aside; }
+        t->aside = (s16)aside;
+        t->pend_scroll_y = (s16)(65536 / (size > 0 ? size : 1) - 256);
         if (t->swing_width > 1) { t->swing_width--; }
         break;
     }
@@ -275,10 +284,13 @@ static void run_routine(u8 task)
 
 static void step_intro(void)
 {
-    /* The SNES blank sends colours before this frame's colour task runs. */
+    /* The SNES blank sends colours and the Mode 7 matrix before this frame's tasks run. */
     s_title_intro.shown_fade_level = s_title_intro.fade_level;
     s_title_intro.shown_fade_kind = s_title_intro.fade_kind;
     s_title_intro.shown_scroll = s_title_intro.words[1];
+    s_title_intro.shown_along = s_title_intro.along;
+    s_title_intro.shown_aside = s_title_intro.aside;
+    s_title_intro.shown_pend_scroll_y = s_title_intro.pend_scroll_y;
     if (!s_title_intro.skipping) {
         s_title_intro.shown_count = s_title_intro.pending_count;
         memcpy(s_title_intro.shown,s_title_intro.pending,
@@ -328,6 +340,12 @@ static void draw_region(unsigned *index, unsigned region, int x, int y)
     obj->attr2 = (u16)(r->tile | ATTR2_PALBANK(r->palette));
 }
 
+static inline s32 rshift_round32(s32 v, int shift)
+{
+    s32 half = 1 << (shift - 1);
+    return (v >= 0 ? (v + half) : (v - half)) >> shift;
+}
+
 static void show_pendulum(void)
 {
     TitleIntro *t = &s_title_intro;
@@ -337,19 +355,19 @@ static void show_pendulum(void)
         REG_BG2PC = 0; REG_BG2PD = 256;
         REG_BG2X = 0; REG_BG2Y = 0;
     } else {
-        s32 size = t->words[0];
-        s32 along = (sine(t->angle + 256) * size >> 8) + 1;
-        s16 vertical = sine(t->angle);
-        s32 aside = (vertical < 0 ? -vertical : vertical) * size >> 8;
-        if (vertical < 0) { aside = -aside; }
-        s32 a = along * 7 / 5, b = aside * 7 / 5;
-        s32 pivot_x = 1320 * 256 / 7;
-        s32 scroll_y = 65536 / (size > 0 ? size : 1) - 256;
-        s32 pivot_y = (-scroll_y - 65) * 5 * 256 / 7;
+        /* Publish the preceding frame's Mode 7 matrix (matches SNES blank timing)
+         * using nearest-rounded 7/5 Q8 scale and pixel-center (+0.5, +0.5) sampling. */
+        s32 a_q16 = ((s32)t->shown_along * 7 * 256) / 5;
+        s32 b_q16 = ((s32)t->shown_aside * 7 * 256) / 5;
+        s32 a = rshift_round32(a_q16, 8);
+        s32 b = rshift_round32(b_q16, 8);
+        s32 pivot_x_c = (1320 * 256 + 3) / 7 - 128; /* exact 188.571 - 0.5 */
+        s32 py_num = (-t->shown_pend_scroll_y - 65) * 5 * 256;
+        s32 pivot_y_c = ((py_num >= 0 ? py_num + 3 : py_num - 3) / 7) - 128;
         REG_BG2PA = (s16)a; REG_BG2PB = (s16)b;
         REG_BG2PC = (s16)-b; REG_BG2PD = (s16)a;
-        REG_BG2X = 128 * 256 - ((a * pivot_x + b * pivot_y) >> 8);
-        REG_BG2Y = (b * pivot_x - a * pivot_y) >> 8;
+        REG_BG2X = (128 << 8) - rshift_round32(a * pivot_x_c + b * pivot_y_c, 8);
+        REG_BG2Y = -rshift_round32(-b * pivot_x_c + a * pivot_y_c, 8);
     }
 }
 

@@ -252,6 +252,9 @@ IWRAM_CODE static void hblank_isr(void)
     if (v < 159u) {{
         REG_BG2X = s_line_x[v + 1u];
         REG_BG2Y = s_line_y[v + 1u];
+    }} else if (v == 227u) {{
+        REG_BG2X = s_line_x[0];
+        REG_BG2Y = s_line_y[0];
     }}
 }}
 
@@ -285,7 +288,8 @@ static void compute_center_round(const Case *c, int32_t *pa, int32_t *pb,
     *by = c->tpy_q8 - rshift_round32(-b * psx_c + a * psy_c, 8);
 }}
 
-/* Mode 2: pure int32 incremental Q16 row starts loaded via HBlank. */
+/* Mode 2: exact Q8 horizontal match at x=0 (matches hardware PA/PB) + pure int32
+ * incremental Q16 row starts loaded via HBlank (eliminates vertical Q8 drift). */
 static void compute_hblank_table(const Case *c, int32_t *pa, int32_t *pb)
 {{
     int32_t a = rshift_round32(c->a_q16, 8);
@@ -293,9 +297,8 @@ static void compute_hblank_table(const Case *c, int32_t *pa, int32_t *pb)
     *pa = a; *pb = b;
     int32_t psx_c = c->psx_q8 - 128;
     int32_t psy_c = c->psy_q8 - 128;
-    /* Split (a_q16 * psx_c) safely inside int32 via exact hi/lo (psx_c < 256*256). */
-    int32_t rx = (c->tpx_q8 << 8) - ((a * psx_c) + (b * psy_c));
-    int32_t ry = (c->tpy_q8 << 8) - ((-b * psx_c) + (a * psy_c));
+    int32_t rx = (c->tpx_q8 << 8) - (a * psx_c + b * psy_c);
+    int32_t ry = (c->tpy_q8 << 8) - (-b * psx_c + a * psy_c);
     for (int y = 0; y < 160; y++) {{
         s_line_x[y] = rshift_round32(rx, 8);
         s_line_y[y] = rshift_round32(ry, 8);
@@ -384,10 +387,9 @@ int main(void)
     for (unsigned i = 0; i < sizeof(k_map) / 2; i++) {{ dst_m[i] = src_m[i]; }}
 
     REG_BG2CNT = BG_CBB(0) | BG_SBB(24) | BG_AFF_32x32;
-    REG_DISPCNT = DCNT_MODE1 | DCNT_BG2;
+    REG_DISPCNT = 0;
 
     /* Profile matrix setup + CRC-32(2048 B) using real hardware timers 2/3. */
-    g_bench.magic = 0x424E4331u; /* 'BNC1' */
     volatile int32_t sink_pa, sink_pb, sink_bx, sink_by;
     int32_t pa, pb, bx, by;
 
@@ -420,14 +422,17 @@ int main(void)
 
     (void)sink_pa; (void)sink_pb; (void)sink_bx; (void)sink_by;
 
+    VBlankIntrWait();
     apply_case_mode(0u, 0u);
-    /* Cycle through (case, mode) pairs; hold each for 4 frames for clean capture. */
+    REG_DISPCNT = DCNT_MODE1 | DCNT_BG2;
+    g_bench.magic = 0x424E4331u; /* 'BNC1' */
+    /* Cycle through (case, mode) pairs; hold each for 5 frames for clean capture. */
     for (;;) {{
         for (uint32_t ci = 0; ci < {len(CASES)}u; ci++) {{
             for (uint32_t mode = 0; mode < 3u; mode++) {{
                 VBlankIntrWait();
                 apply_case_mode(ci, mode);
-                for (int hold = 0; hold < 4; hold++) {{
+                for (int hold = 0; hold < 5; hold++) {{
                     VBlankIntrWait();
                 }}
             }}
@@ -552,7 +557,7 @@ def main():
             draw.text((4, row_y + 3), f"{case[0]} (float64 ref)", fill="white")
             entry = {"name": case[0], "angle_deg": case[1], "inv_scale": case[2], "modes": {}}
             for mode, mname in enumerate(("corner_trunc", "center_round", "center_hblank")):
-                # Wait until g_bench shows exact (ci, mode)
+                # Wait until g_bench shows exact (ci, mode), then wait 2 full VBlanks
                 for _ in range(30):
                     vals = read_bench()
                     if vals[7] == ci and vals[8] == mode:
@@ -560,7 +565,7 @@ def main():
                     gba.run(1)
                 else:
                     raise RuntimeError(f"Never reached case={ci} mode={mode} (last={vals[7]},{vals[8]})")
-                gba.run(3)  # let HBlank / display latch settle
+                gba.run(4)  # let HBlank / display latch settle cleanly
                 cand = Image.frombytes("RGB", (240, 160), bytes(gba.last_rgb))
                 m = img_metrics(ref, cand)
                 m["regs"] = {
