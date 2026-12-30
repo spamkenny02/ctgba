@@ -122,22 +122,42 @@ def main():
         p2.gba.tap(ht.BTN_DOWN, hold=10, wait=30)
         p2.gba.screenshot("sram_03_title_continue.png")
         p2.gba.tap(ht.BTN_A, hold=10, wait=180)
-        # Confirm save slot 1 inside native Load screen
+        # Verify the transition stays black (no wrong Field palette flash) until WorldFrameWork starts.
+        saw_world = False
         for _ in range(12):
             raw = p2.snapshot()
             cur = fw(p2, raw)
             if cur in ("WorldFrameWork", "FieldFrameWork"):
+                saw_world = True
                 break
             p2.gba.tap(ht.BTN_A, hold=12, wait=120)
+            if fw(p2, p2.snapshot()) == "NULL":
+                assert sum(p2.gba.last_rgb) == 0, "Unexpected palette flash during World load transition"
+        assert saw_world, "Save load did not enter WorldFrameWork or FieldFrameWork"
         # Wait for World fade-in & palette upload to finish before screenshot
         p2.gba.run(300)
         raw = p2.snapshot()
         restored_fw = fw(p2, raw)
         p2.gba.screenshot("sram_04_restored_world.png")
         assert restored_fw in ("WorldFrameWork", "FieldFrameWork"), f"Unexpected fw {restored_fw}"
-        print(f"[PASS] Cold restart -> CONTINUE restored {restored_fw}")
+        print(f"[PASS] Cold restart -> CONTINUE restored {restored_fw} (clean black transition)")
     finally:
         p2.close()
+
+    # Cold restart with 1-bit corrupted CTS2 payload -> must be rejected at title
+    bad_sram = bytearray(sram)
+    bad_sram[GAME1_OFF + 12 + 100] ^= 0x01
+    p3 = GbaProbe()
+    try:
+        set_sram(p3.gba, bad_sram)
+        p3.gba.run(160)
+        p3.gba.tap(ht.BTN_DOWN, hold=10, wait=30)
+        p3.gba.tap(ht.BTN_A, hold=10, wait=300)
+        cur_fw = fw(p3, p3.snapshot())
+        assert cur_fw == "FieldFrameWork", f"Corrupt CTS2 should start a new game, got {cur_fw}"
+        print("[PASS] 1-bit corrupted CTS2 rejected -> Title started new game (FieldFrameWork)")
+    finally:
+        p3.close()
 
 
 if __name__ == "__main__":

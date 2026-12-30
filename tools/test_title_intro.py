@@ -241,9 +241,11 @@ def main():
         assert not any(all_pixel_errors.values()), "An unrotated title frame differs in RGB5"
         print(f"[PASS] All pixels identical in RGB5 for {len(all_pixel_errors)} consecutive frames")
     for frame, score in scores.items():
-        # f300 contains only a few thin, moving thread pixels after fitting.
-        threshold = 0.75 if frame == 300 else 0.94
+        # Locked to verified b89a920 metrics (Mode 7 f-1 lag + center_round).
+        threshold = 0.99 if frame == 180 else 0.995
         assert score >= threshold, f"Title silhouette differs at f{frame}: {score:.3f}"
+    for frame, limit in ((180, 2700), (300, 200), (540, 450), (780, 200)):
+        assert rgb5_differences[frame] <= limit, f"Rotating title regressed at f{frame}: {rgb5_differences[frame]}"
     for frame in (840, 1080, 1200, 1440, 1560, 1800):
         assert rgb5_differences[frame] == 0, f"Unrotated title differs at f{frame}"
     for frame, box in ((180, (128, 124, 211, 160)), (1800, (88, 124, 152, 134))):

@@ -86,7 +86,20 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Dernière passation
 
-- **Publication Mode 7 à `f-1` + arrondi `center_round` sur le pendule `BG2` (`src/gba_title_screen.c`) après `eae5777`** :
+- **Transition `CONTINUER → World` sans flash de palette + verrouillage des régressions (`src/real_main.c`, `tools/test_sram_roundtrip.py`, `tools/test_title_intro.py`) après `b89a920`** :
+  - **Bug corrigé (`src/real_main.c`)** : lorsque `game.arrival.place` était une **World Map** (`0x1F0..0x1F7`), `start_or_load_game()` appelait à tort `gba_field_load_place(game.arrival.place)` puis `gba_video_set_brightness(15)`, affichant un flash rose/violet corrompu (`cts2_load_step2.png`) jusqu'à ce que `WorldFrameWork` uploade sa vraie palette. L'écran reste désormais noir (`brightness = 0`, `s_last_place = 0xFFFF`) jusqu'à l'arrivée effective de `WorldFrameWork` (`+32 B` text, **`0 B` RAM**).
+  - **Régressions renforcées** :
+    - `tools/test_sram_roundtrip.py` vérifie maintenant en plus (1) que la transition `Load → World` reste **strictement noire** (`sum(last_rgb) == 0` tant que `fw == NULL`) et (2) qu'un **bit inversé dans `CTS2`** est rejeté dès l'écran titre (`A` démarre une nouvelle partie `FieldFrameWork`).
+    - `tools/test_title_intro.py` verrouille les seuils `b89a920` (`f180 >= 0.99`, `f300..f1800 >= 0.995`, `rgb5_diff <= {180: 2700, 300: 200, 540: 450, 780: 200}`).
+  - **Suite complète relancée (`task-6564`, `task-6601`)** :
+    - Build principal : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), `0xB2=0x96`, `0xBD=0xF0`, `EWRAM end = 0x0203D524` (**`10 972 B` libres**), `IWRAM data_end = 0x030067E8` (**`5 912 B` de pile libre**).
+    - `test_realgame.py` : **`[ALL PASS]`**.
+    - `test_sram_roundtrip.py` : **`[PASS]`** (`CTS2`, `1 824 B`, `crc32=0x6687F2A4`, transition noire propre, bit inversé rejeté).
+    - `test_title_intro.py --pixels` : **`[PASS]`** (`1 946` phases, `0` divergence, `drift=0`, `f180=0.996/2626`, `f300=1.000/179`, `f540=1.000/405`, `f780=1.000/184`, **`1 288` frames `f813..f2100` à `0 px`**).
+    - `test_music_equivalence.py` : **`[PASS]`** (`4 096` appels, **`2 490 368 B` PCM identiques** à `d322edc`).
+    - `git diff --check` : **`EXIT=0`**.
+  - **Choix technique documenté sur `center_hblank` vs `center_round` (titre)** : la simulation exacte avec `M7[f-1]` montre que `center_hblank` améliore `f180` (`-493`), `f300` (`-30`) et `f780` (`-184 → 0 px`), mais dégrade `f540` (`+346 px`) tout en coûtant `14 524` cycles/frame et une ISR `II_HBLANK` ; `center_round` reste donc retenu dans `b89a920`.
+- **Publication Mode 7 à `f-1` + arrondi `center_round` sur le pendule `BG2` (`src/gba_title_screen.c`) après `eae5777`** (`b89a920`) :
   - **Cause racine prouvée sur la vraie WRAM `snes9x` (`$005A..$0061`, `task-6529`)** : `SceneTitleShowPicture()` en VBlank SNES publie la matrice Mode 7 `(M7A, M7B, M7C, M7D)` de la frame **précédente** (`f-1`) : à `f180`, `M7[f179]=(120,64)` donne `464` px d'erreur brute contre `6 896` px avec `M7[f180]=(119,66)` (`-93,3 %`) ; à `f300`, `153` vs `1 053` ; à `f540`, `723` vs `2 406` ; à `f780`, `0` px.
   - **Correctif (`0 B` d'EWRAM, `+8 B` d'IWRAM, `0` IRQ HBlank)** : ajout de `shown_along`, `shown_aside`, `shown_pend_scroll_y` en fin de `TitleIntro` (préserve les offsets `0..124` sondés), mis à jour avant les tâches de frame dans `step_intro()`, et arrondi Q8 au plus proche + compensation centre pixel `(+0.5, +0.5)` (`center_round` validé sur le banc original).
   - **Banc affine original finalisé (`tools/bench_affine_bg2.py`)** : préchargement `v == 227` dans `hblank_isr` et synchro VBlank avant `REG_DISPCNT`. `vert_1x`: **`0 px`** sur les 3 modes (plus aucun tear ni glitch ligne 0) ; `vert_7_5 | center_hblank`: **`0 px` `(0.00, 0.00)`** ; `tilt_m12_7_5`: `1 286 → 563 → 244 px` ; `tilt_p29_7_5`: `1 376 → 208 → 115 px` ; `rot_45_1p25`: `1 249 → 60 px` ; `zoom_0p7`: `1 654 → 480 px`. Cycles ARM7TDMI : `corner_trunc = 46`, `center_round = 486`, `hblank_160 = 14 524`, `crc32_bit = 657 223`, `crc32_nibble = 223 646` (`2,94×`).

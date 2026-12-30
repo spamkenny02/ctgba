@@ -349,7 +349,12 @@ static void start_or_load_game(bool want_continue)
         game.story[0x54] |= 0x80u;
     }
     gba_world_stream_reset();
-    if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
+    bool is_world = (game.arrival.place >= 0x1F0u && game.arrival.place <= 0x1F7u);
+    if (is_world) {
+        /* Keep screen black until WorldFrameWork uploads its real palette and tiles. */
+        gba_video_set_brightness(0);
+        s_last_place = 0xFFFFu;
+    } else if (gba_field_load_place(game.arrival.place, &s_place_cache)) {
         for (u16 i = 0; i < 240u; i++) {
             gba_video_set_bg_palette(i, s_place_cache.palette[i]);
         }
