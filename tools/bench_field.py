@@ -135,7 +135,7 @@ if __name__ == "__main__":
             durations = []
             paths = set()
             # Later starts can put the moving NPC directly in the exit path.
-            delays = (0, 1, 2, 5, 10) if scene == "walk" else (0, 5, 10, 15, 20)
+            delays = (0, 1, 2, 3, 5) if scene == "walk" else (0, 5, 10, 15, 20)
             for delay in delays:
                 print(f"Delay {delay}", flush=True)
                 samples, path = measure(args.build, walk, square, delay)

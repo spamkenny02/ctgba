@@ -1,6 +1,6 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-[Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
@@ -66,6 +66,24 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Mesures du rendu direct
+
+Les essais isolés partent de 62bbb0b9. Avec le cache des palettes et le masquage limité aux emplacements OAM libérés (8a3aac5f), le dialogue atteint 53,68 mises à jour/s, la marche 55,99 et la fête 29,15 (+1,7 %). Le départ à 10 VBlank bloque en marche. En le remplaçant par 3 sur les deux ROM, les parcours concordent. La suppression de la division du nombre de poses (b46f3f8f) reproduit exactement les durées initiales sur les trois scènes. Ces deux changements ont été écartés.
+
+En plaçant les deux routines de rendu en IWRAM (370d65ac), on mesure 54,30 / 59,20 / 30,00 mises à jour/s, avec 5 620 octets jusqu’à la pile. Ce test isolé a également nécessité un départ à 3 au lieu de 10 VBlank en marche. Les cinq délais communs pour la marche sont désormais 0, 1, 2, 3 et 5. Les autres scènes gardent 0, 5, 10, 15 et 20. Le profil de la fête sur b46f3f8f a relevé 12 échantillons sur 94 dans la construction de la liste logicielle, dont cinq dans memset appelé par add_object. Ces observations à phase fixe servent à cibler les essais.
+
+La variante 7859c068 supprime la construction de la liste inutilisée. Le test différentiel sur PC confirme la synchronisation des tampons des objets dans 5 002 configurations. Le tableau field_sprites disparaît de l’ELF et libère 18 432 octets. ROM de 17 427 952 octets, en-tête B2=96 et BD=F0, SHA-256 `7859c0680e0943c47520c814fec9bc6c0880720a5c38268d86cae80e7ea5607d`. Fin EWRAM 02038944 (30 396 octets libres), fin IWRAM 0300613C (7 620 octets jusqu’à la pile).
+
+| mGBA, cinq départs | 62bbb0b9 | 7859c068 | Gain | p95 en VBlank avant → après |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 53,97 | 54,46 | +0,9 % | 2 → 2 |
+| Marche maison | 55,99 | 57,68 | +3,0 % | 2 → 1 |
+| Fête de Leene | 28,65 | 36,92 | +28,8 % | 3 → 2 |
+
+Cadences en mises à jour/s, avec 1 645, 233 et 364 VBlank pour respectivement 1 500, 225 et 225 mises à jour. À la fête, 10 mises à jour sur 225 prennent encore trois rafraîchissements. Les positions, le défilement et les cartes concordent. Les 99 096 contrôles de tuiles OBJ passent. Les empreintes RGB et OBJ peuvent varier avec les animations. Les tests realgame, audio_clock et sram_roundtrip passent. Aucun essai FPGA.
+
+Depuis le titre, le parcours par commandes passe par la fête, le tunnel et la victoire au canyon, puis revient au terrain avec 61 PV. Les captures du trajet ont été contrôlées. La transition du menu de saisie du nom reste à traiter.
 
 ### Défilement par bandes
 

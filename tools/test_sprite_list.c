@@ -1,11 +1,12 @@
 /* Host differential test. Link with src/gba_sprite_list.c and field/object_rows.c. */
 #include <assert.h>
 #include <stdio.h>
-#include <string.h>
 #include "field/field_map.h"
 #include "field/field_objects.h"
 
-void SpriteListBuildReference(void);
+#define SpriteListBuild SpriteListBuildReference
+#include "field/sprite_list.c"
+#undef SpriteListBuild
 FieldObject field_objects[FIELD_OBJECTS];
 ObjectRoom object_rooms[FIELD_OBJECTS];
 ObjectSprite object_sprites[FIELD_OBJECTS][LOOK_SPRITES_MOST];
@@ -23,28 +24,21 @@ static unsigned random_value(void)
     return state >> 8;
 }
 
-static void compare(void)
+static unsigned compare(void)
 {
-    static Sprite expected[FIELD_SPRITES];
-    memset(field_sprites, 0, sizeof(field_sprites));
+    u8 expected[FIELD_OBJECTS];
     SpriteListBuildReference();
-    unsigned count = field_sprite_count;
-    memcpy(expected, field_sprites, sizeof(expected));
-    memset(field_sprites, 0, sizeof(field_sprites));
+    unsigned native_count = field_sprite_count;
     for (unsigned i = 0; i < FIELD_OBJECTS; ++i) {
+        expected[i] = object_rooms[i].listed;
         object_rooms[i].listed = 0xff;
     }
     SpriteListBuild();
-    assert(field_sprite_count == count);
-    for (unsigned i = 0; i < count; ++i) {
-        const Sprite *a = expected + i, *b = field_sprites + i;
-        assert(a->x == b->x && a->y == b->y && a->tile == b->tile);
-        assert(a->palette == b->palette && a->priority == b->priority);
-        assert(a->large == b->large && a->shown == b->shown);
-    }
+    assert(field_sprite_count == 0);
     for (unsigned i = 0; i < FIELD_OBJECTS; ++i) {
-        assert(object_rooms[i].listed == object_rooms[i].made);
+        assert(object_rooms[i].listed == expected[i]);
     }
+    return native_count;
 }
 
 int main(void)
@@ -58,8 +52,7 @@ int main(void)
         o->depth_list = i % 3;
         ObjectRowEnter(o);
     }
-    compare();
-    assert(field_sprite_count == FIELD_SPRITES);
+    assert(compare() == FIELD_SPRITES);
     for (unsigned trial = 0; trial < 5000; ++trial) {
         for (unsigned j = 0; j < 12; ++j) {
             unsigned i = random_value() % FIELD_OBJECTS;
@@ -75,5 +68,5 @@ int main(void)
         }
         compare();
     }
-    puts("[PASS] 5002 sprite lists match upstream");
+    puts("[PASS] 5002 object buffer handoffs match upstream");
 }

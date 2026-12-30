@@ -58,11 +58,11 @@ Pour reproduire les mesures, garder une paire .gba et .elf par variante, puis la
 
 Les gains de cadence sont calculés à partir des durées brutes. En marche, les décors apportent 45,0 % puis les sprites 12,7 % supplémentaires. Le gain cumulé atteint 63,3 %. Les positions, le défilement et les blocs de carte 24 à 31 ont les mêmes empreintes pour les trois variantes. Les empreintes RGB et OBJ diffèrent. Les animations et le moment de capture dans la boucle ne sont pas synchronisés entre variantes. Le contrôle indépendant des entrées en cache reconstitue les pixels depuis les données ROM à chaque mesure et les compare à la VRAM. Il valide 14 400 tuiles au repos et 2 160 en marche, sans établir une équivalence visuelle complète.
 
-### Parcours des lignes dans SpriteListBuild
+### Synchronisation des poses dans SpriteListBuild
 
-La version 476f4e11 associe le parcours GBA à la routine native `add_object` en incluant le fichier source de référence sous un nom de fonction distinct. À l'édition de liens, seul le parcours GBA reste dans la ROM Linux. Chaque ligne occupée possède un unique premier objet. Pendant la synchronisation des 64 champs `listed`, la routine vérifie si chaque objet est la tête de sa ligne et insère la ligne dans un tableau décroissant. Les trois profondeurs parcourent ce tableau en conservant les chaînes `after`. La position stockée dans la liste est utilisée même si les coordonnées écran ont changé.
+Sur GBA, `sync_real_field_sprites` trie les objets et lit leurs poses directement en ROM. Le seul lecteur du tableau logiciel `field_sprites` dans le moteur amont est `FieldSpritesShow`, remplacé à l’édition de liens par `__wrap_FieldSpritesShow`. Le rendu GBA peut donc laisser cette liste vide. Le moteur des poses consulte encore `object_rooms[n].listed` pour choisir le prochain tampon. La copie de `made` vers `listed` doit rester active pour les 64 objets, y compris ceux hors écran. Si un autre consommateur de la liste apparaît, rétablir sa construction avant de l’activer.
 
-Chaque mise à jour évite ainsi le balayage de 3 × 1 536 entrées. Le tri par insertion reste borné à 64 lignes. Le gain varie donc avec la densité de la scène et la part du temps passée dans les autres routines. Pour comparer le résultat à la fonction amont, depuis native/gba sur Linux, exécuter les commandes suivantes.
+Le test sur PC compare cette synchronisation avec la routine amont pour 5 002 configurations, dont une liste vide et une liste saturée. Il vérifie aussi que le compteur logiciel reste nul sur GBA. Les tests mGBA contrôlent séparément le rendu.
 
 ```sh
 cc -O2 -Wall -fsanitize=undefined -Iinclude -I../ct/src -DDATA_ONLY \
@@ -109,7 +109,9 @@ done
 
 ### Mesures nocturnes
 
-`python3 tools/bench_field.py build/ct_gba_realgame --series` mesure les trois parcours avec cinq délais de départ. Le rapport cumule les intervalles en VBlank et donne la médiane et le 95e centile au rang supérieur. Le nombre de signatures regroupe le trajet, le défilement et les cartes. Une seule signature par scénario permet ensuite de comparer ces empreintes entre variantes.
+`python3 tools/bench_field.py build/ct_gba_realgame --series` mesure les trois parcours avec cinq délais de départ. Le dialogue et la fête utilisent 0, 5, 10, 15 et 20 VBlank. La marche dans la maison utilise 0, 1, 2, 3 et 5 car le personnage mobile peut bloquer la sortie dès 10 VBlank sur les variantes de rendu. Le rapport cumule les intervalles en VBlank et donne la médiane et le 95e centile au rang supérieur. Le nombre de signatures regroupe le trajet, le défilement et les cartes. Une seule signature par scénario permet ensuite de comparer ces empreintes entre variantes.
+
+La commande `python3 tools/profile_field_uploads.py --square` échantillonne les 45 premières mises à jour en direction du nord à la fête. Le chronomètre du banc de mesure démarre au premier pas confirmé. Le profil inclut aussi le démarrage du mouvement.
 
 Sur 3c933a00, les couples médiane et 95e centile sont 2 et 2 en dialogue, 1 et 2 en marche dans la maison, 2 et 3 à la fête. La cadence globale est respectivement de 29,864, 44,499 et 26,770 mises à jour par seconde. Sur 600 lectures à phase fixe du dialogue, 300 adresses appartiennent au BIOS à 0x01F8, 169 à gba_field_stream_layers et 120 à main. Le registre de retour pointe vers FieldScreenShow lors de l’unique échantillon de memcpy et vers FieldLinesShow pour les deux de memset. L’échantillonnage à phase fixe ne mesure pas les pourcentages de temps CPU et ne garantit pas de voir les interruptions courtes.
 
