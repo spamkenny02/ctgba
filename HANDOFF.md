@@ -116,6 +116,12 @@ Compilation Linux de 17 426 164 octets (SHA-256 c2dd0284c905b70f26776b1cde9a80b0
 
 Le sélecteur d'achat et de vente conserve les lignes 55 et 58 du moteur amont et les reporte au-dessus de la liste GBA. Le fond de dialogue n'occulte plus la somme. Linux, 17 426 388 octets, SHA-256 181ae15cfa70d8f217dc69c8ba965b075f64730af947264d5e81de32baa4c838, B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Régressions realgame, SRAM integrity, roundtrip et Leene --canyon réussies. Pas de diagnostic forcé. Reprise naturelle de la SRAM obtenue sur 9729c9b en World 600 AD. Capture k2.png à 11 Toniques pour 110 G, puis 21 achetés pour 210 G, capture k3.png pour 1 Shelter à 150 G. Solde 460 → 250 → 100 G et entrée en forêt 0x77. Vente non vérifiée.
 
+### Soins depuis le sac et retour de Guardia
+
+Compilation Linux de 17 426 692 octets, SHA-256 a79d33ea4a059632141bec691fbd543345bd5a702acaf29599d50f897d889687, B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip et Leene --canyon réussis. À la fontaine, le test n'effectue le détour que si la première tentative de dialogue n'a pas abouti. Aucun diagnostic forcé.
+
+La liste des objets place le curseur sur la ligne sélectionnée et le choix d'une cible affiche la page des membres à partir de la ligne 31. Le bandeau d'aide est masqué pour éviter sa superposition au titre. Captures avant k35.png et k36.png, après j1.png et j2.png. Parcours aux touches avec reprise de la sauvegarde de la sortie nord de la forêt. Château 0x78, tour 0x1D4, chambre 0x7A, disparition de Marle, arrivée de Lucca et retour dans la forêt, sauvegarde CTS2 « The Queen is Gone » sur la carte du monde puis entrée en 0x81.
+
 ### Tunnel du téléporteur et arrivée en 600 AD, 30 décembre 2026
 
 **Compilation Linux.** ROM de jeu de 17 426 132 octets, SHA-256 `08481d44425616a504b5b7effce10c9da58472af33bfc6ea4808a4161079ba62`, B2=96 et BD=F0. EWRAM jusqu'à 0x0203C51C (15 076 octets libres), IWRAM jusqu'à 0x03006154 (7 596 octets avant le haut de pile). L'édition de liens utilise les deux fonctions de dessin de `src/gba_tunnel.c` avant l'archive Field. Le scénario, la course et les fenêtres restent dans le moteur C de Jeff Strutb. Les données de dialogue et les deux tables HBlank se partagent les mêmes 8 Kio. BG0 porte les rayons, BG2 affine les vagues et WIN0 l'iris. Le rendu adapte le cadrage et le mélange des couleurs à la GBA. Aucune équivalence pixel à pixel du tunnel avec la SNES n'a été mesurée.

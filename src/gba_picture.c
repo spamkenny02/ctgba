@@ -559,6 +559,19 @@ static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
     return true;
 }
 
+extern u8 menu_lines_on, bag_cursor;
+
+static bool item_targets(void)
+{
+    /* LINE_WINDOW from menu/item_use.c while choosing a party member. */
+    return menu_step == 3u && (menu_lines_on & 4u);
+}
+
+static int bag_scroll_pixels(void)
+{
+    return menu_step >= 2u && bag_cursor > 7u ? (bag_cursor - 7) * 16 : 0;
+}
+
 static void flush_sprites_oam(void)
 {
     u32 oam_slot = 0;
@@ -566,6 +579,14 @@ static void flush_sprites_oam(void)
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
         Sprite adjusted = picture.sprites[i];
+        if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
+            if (item_targets()) {
+                adjusted.x -= 120;
+                adjusted.y -= 88;
+            } else if (adjusted.y >= 80) {
+                adjusted.y -= 48 + bag_scroll_pixels();
+            }
+        }
         if (i < 8u && equipment_preview()) {
             adjusted.x -= 64;
         }
@@ -739,6 +760,11 @@ void picture_send(void)
      * menu_question_open is true. Clear that rect here while closed. */
     if (picture.sprite_tiles == &menu_sprite_tiles) {
         extern bool menu_question_open;
+        if (menu_screen == 2u) {
+            /* The native help window and header use the same scanlines
+             * with different scroll values. Keep the header unobstructed. */
+            for (unsigned i = 2 * 32; i < 4 * 32; ++i) { se_mem[22][i] = 0xF000u; }
+        }
         if (menu_screen == 12u) {
             /* ShopCountOpen uses per-column scroll to show rows 55 and
              * 58. Present the item, quantity and sum above the list on GBA.
@@ -865,6 +891,11 @@ void picture_send(void)
     if (is_pic_mode_active()) {
         gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);
         if (picture.sprite_tiles == &battle_sprite_tiles) { gba_video_set_scroll(2, 0, 0); }
+    }
+    if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
+        /* Use the lower page directly. All three five-row member records
+         * fit in the viewport without the original column shifts. */
+        gba_video_set_scroll(0, 0, (item_targets() ? 31 * 8 : bag_scroll_pixels()) - 1);
     }
     flush_sprites_oam();
 }

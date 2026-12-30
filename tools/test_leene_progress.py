@@ -137,7 +137,10 @@ def check_canyon(p):
     play("u460 100 r100 370 A32 r400 a25 180 r310 u290 a30 160 u120 a35 180 "
          "d430 l330 a35 400 d30 a35 380 A33")
     check("naming", 0x1B7, "MenuFrameWork")
-    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460 d35 l165 d165 a35 380")
+    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460")
+    # The tent can block the first turn if Marle exits naming a frame later.
+    if not p.read_u8(p.syms["dialogue"], p.snapshot()):
+        play("d35 l165 d165 a35 380")
     check("fountain", 5)
     # Talk to the girl and wait at the candy stand.
     play("A16 u175 r245 u1080 a25 160 u180 r250 u1500 u1580 250 a30 3000 "
