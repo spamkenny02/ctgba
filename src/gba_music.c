@@ -154,8 +154,9 @@ static void fade_start(IntFade *f, s32 target, u8 ticks)
         fade_set(f, target);
         return;
     }
-    f->step = (target * 256 - f->level) / (s32)ticks;
-    f->ticks_left = ticks;
+    s32 difference = target - (f->level >> 8);
+    f->step = difference * 256 / (s32)ticks;
+    f->ticks_left = difference ? ticks : 0;
 }
 
 static bool fade_tick(IntFade *f)
@@ -163,9 +164,10 @@ static bool fade_tick(IntFade *f)
     if (f->ticks_left == 0u) {
         return false;
     }
+    s32 before = f->level >> 8;
     f->level += f->step;
     f->ticks_left--;
-    return true;
+    return (f->level >> 8) != before;
 }
 
 static inline s32 fade_val(const IntFade *f)
@@ -632,13 +634,13 @@ static void advance_track_events(MusicTrack *t)
             t->percussion = e->value;
             break;
         case EVENT_TEMPO:
-            fade_set(&s_tempo, e->value ? e->value : 1);
+            fade_set(&s_tempo, e->value);
             break;
         case EVENT_MARK:
             s_song_mark = e->value;
             break;
         case EVENT_TEMPO_FADE:
-            fade_start(&s_tempo, e->value ? e->value : 1, e->ticks);
+            fade_start(&s_tempo, e->value, e->ticks);
             break;
         case EVENT_SONG_VOLUME:
             s_song_vol = e->value;
@@ -912,18 +914,15 @@ void gba_music_mix_frame(void)
     while (offset < MUSIC_BUF_SAMPLES) {
         if (s_tick_acc <= 0) {
             s_tick_acc += STEP_PERIOD_M;
-            fade_tick(&s_tempo);
-            s32 tempo = fade_val(&s_tempo);
-            if (tempo < 1) { tempo = 1; }
-            if (tempo > 255) { tempo = 255; }
-            u16 sum = (u16)s_tempo_acc + (u16)tempo;
+            u16 sum = (u16)s_tempo_acc + (u8)fade_val(&s_tempo);
             s_tempo_acc = (u8)sum;
             if (sum > 255) {
-                fade_tick(&s_echo_volume);
-                fade_tick(&s_echo_feedback);
                 for (u32 i = 0; i < SONG_TRACKS; i++) {
                     if (s_tracks[i].active) { advance_track(&s_tracks[i]); }
                 }
+                fade_tick(&s_tempo);
+                fade_tick(&s_echo_volume);
+                fade_tick(&s_echo_feedback);
             }
         }
         /* Carry the fractional overshoot into the next tick. */
