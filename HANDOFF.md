@@ -95,6 +95,15 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 Le cadre BG1 de 16 cases et ses huit sprites (six icônes et deux flèches) sont déplacés de 64 pixels vers la gauche sur cet aperçu. La rotation des 24 premières colonnes des lignes 12 à 17 conserve le fond. Vérification visuelle de `sram_01_menu_main.png` et `sram_02_save_screen.png`. Tests général et SRAM réussis, ROM 17 425 644 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile 6 500 octets. Pas de nouvelle RAM statique.
 
+### Combat et parcours reproductible Linux
+
+La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compare les deux ports. Sur le moteur de Jeff Strutb, la première fenêtre de commandes laisse visibles les deux dernières cases du nom anglais de l'ennemi. Confirmé sur le build Linux de c470c10, capture `att2.png` et valeurs BG2 `E0C6 E0C9` après « Att. ». Le rendu masque ces deux cases quand seule la première fenêtre les chevauche. La seconde commande conserve ses propres caractères. Aucune modification du moteur ni du texte source.
+
+- Reconstruction complète et incrémentale identiques, SHA-256 `b67c9bf5dcf6aa13b54feda3382639ebab0c7728423c1089e22e952c67424ba5`. **17 425 740 octets**, B2=96, BD=F0, EWRAM 0x0203C51C (15 076 libres), IWRAM 0x0300659C (6 500 libres avant la pile).
+- Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
+- `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
+- Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Le MiSTer était au menu avec un cœur GBA installé. Aucune exécution FPGA revendiquée.
+
 ### Dernière passation
 
 - **Correctifs ciblés sur défauts observés en progression naturelle (`17 432 116 B`, `0 B` RAM ajoutée)** :

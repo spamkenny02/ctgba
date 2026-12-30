@@ -17,7 +17,7 @@ def framework(p, raw):
     return p.addr_to_sym.get(run, hex(run))
 
 
-def main(north_gate=False):
+def main(north_gate=False, canyon=False):
     p = GbaProbe()
     try:
         p.gba.run(160)
@@ -82,7 +82,7 @@ def main(north_gate=False):
         assert (y - sy) & 511 < 160, "Leader outside vertical viewport"
         p.gba.screenshot("leene_progress_natural.png")
         print(f"[PASS] New game -> naming -> House exit -> World -> Place 5, leader ({x}, {y}) visible")
-        if north_gate:
+        if north_gate or canyon:
             # Around the fountain and the tent, then up the stairs into 0x1B7.
             # Places above 255 previously read past the narrow-screen side
             # table and got stuck drawing invalid desktop border data.
@@ -100,11 +100,71 @@ def main(north_gate=False):
             assert y < 300, f"Leader still blocked at the northern stairs: y={y}"
             p.gba.screenshot("leene_progress_north_gate.png")
             print(f"[PASS] Natural stairs transition -> Place 0x1B7, leader past former blockage (y={y})")
+        if canyon:
+            check_canyon(p)
     finally:
         p.close()
+
+
+
+def check_canyon(p):
+    """Fixed button timings for the Linux build. No writes or savestate loads."""
+    buttons = dict(u=ht.BTN_UP, d=ht.BTN_DOWN, l=ht.BTN_LEFT, r=ht.BTN_RIGHT,
+                   a=ht.BTN_A, s=ht.BTN_START)
+
+    def play(sequence):
+        # Lowercase = hold for N hardware frames, bare number = wait.
+        # Uppercase A repeats a dialogue tap (25 down, 100 up) N times.
+        for token in sequence.split():
+            if token.isdigit():
+                p.gba.run(int(token))
+            elif token.startswith("A"):
+                for _ in range(int(token[1:])):
+                    p.gba.tap(ht.BTN_A, hold=25, wait=100)
+            else:
+                p.gba.tap(buttons[token[0]], hold=int(token[1:]), wait=0)
+
+    def check(label, place, expected="FieldFrameWork"):
+        raw = p.snapshot()
+        current = framework(p, raw)
+        actual = p.read_u16(p.syms["s_last_place"], raw)
+        p.gba.screenshot(f"canyon_{label}.png")
+        assert (actual, current) == (place, expected), (label, hex(actual), current)
+        return raw
+
+    # Bump, recover pendant, return it and name Marle.
+    play("u460 100 r100 370 A32 r400 a25 180 r310 u290 a30 160 u120 a35 180 "
+         "d430 l330 a35 400 d30 a35 380 A33")
+    check("naming", 0x1B7, "MenuFrameWork")
+    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460")
+    check("fountain", 5)
+    # Talk to the girl and wait at the candy stand.
+    play("A16 u175 r245 u1080 a25 160 u180 r250 u1500 u1580 250 a30 3000 "
+         "3100 l250 u1050 A15 950 d115 l255 u1000 260 l110 u880 260")
+    check("exhibit", 8)
+    play("u320 A17 l285 u180 a35 350 A25 u180 280 d125 r165 u250 670 A29")
+    check("right_pod", 8)
+    play("d430 l325 d120 a35 300 r65 a35 400 A218 l135 u320 100")
+    check("pendant", 8)
+    for label, sequence in (("tunnel_start", "A91"), ("tunnel_end", "A26")):
+        play(sequence)
+        check(label, 0x71, "show_flight")
+        assert not any(p.gba.last_rgb), f"Unexpected pixels in {label}"
+    play("A8")
+    check("landing", 0x71)
+    play("A24 1960")
+    raw = check("commands", 0x71, "BattleGfxFrameWork")
+    # BG2/SBB22, row 1. Confirm the command is visible before checking the
+    # last two cells previously occupied by the enemy name.
+    row = struct.unpack_from("<9H", raw, p.VRAM_BASE + 22 * 2048 + 64)
+    assert row[2:6] == (0xE0A0, 0xE0CD, 0xE0CD, 0xE0E8), row
+    assert row[7:9] == (0xE0FF, 0xE0FF), row
+    print("[PASS] Natural telepod, black tunnel samples, landing and clean Att. command")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--north-gate", action="store_true", help="Continue naturally through the northern stairs")
-    main(parser.parse_args().north_gate)
+    parser.add_argument("--canyon", action="store_true", help="Continue to the first natural Blue Imp battle")
+    args = parser.parse_args()
+    main(args.north_gate, args.canyon)
