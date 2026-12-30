@@ -67,6 +67,12 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
 
+### Nouvelle partie et prix de Truce
+
+Le démarrage direct à Place 1 omettait les 400 G, le multiplicateur 0x0100 de STORY_SHOP_PRICES et le masque 0x80 de STORY_MEMBERS_WHO_STAY du script 0x17. Les deux chemins de nouvelle partie partagent maintenant ces initialisations. Les anciennes sauvegardes restent inchangées.
+
+Compilation Linux de 17 426 164 octets (SHA-256 c2dd0284c905b70f26776b1cde9a80b0e62f8a5ad1a061a55982425e1f168d56), B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip CTS2 (CRC 2EA419A5) et Leene --canyon réussis avec vérification des valeurs avant/après sauvegarde. Aucun diagnostic forcé. Depuis Nouvelle partie, victoire en 0x71 à 61 PV, pont 0x70 et boutique 0x76 avec 460 G et Tonic à 10 G contre 60 G et 1 G avant correction. Captures locales y17.png et z15.png. La quantité choisie reste hors cadre sur ce build.
+
 ### Tunnel du téléporteur et arrivée en 600 AD, 30 décembre 2026
 
 **Compilation Linux.** ROM de jeu de 17 426 132 octets, SHA-256 `08481d44425616a504b5b7effce10c9da58472af33bfc6ea4808a4161079ba62`, B2=96 et BD=F0. EWRAM jusqu'à 0x0203C51C (15 076 octets libres), IWRAM jusqu'à 0x03006154 (7 596 octets avant le haut de pile). L'édition de liens utilise les deux fonctions de dessin de `src/gba_tunnel.c` avant l'archive Field. Le scénario, la course et les fenêtres restent dans le moteur C de Jeff Strutb. Les données de dialogue et les deux tables HBlank se partagent les mêmes 8 Kio. BG0 porte les rayons, BG2 affine les vagues et WIN0 l'iris. Le rendu adapte le cadrage et le mélange des couleurs à la GBA. Aucune équivalence pixel à pixel du tunnel avec la SNES n'a été mesurée.

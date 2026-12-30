@@ -4,6 +4,7 @@
  * native/ct object files (field + world + battle + btlgfx + scene + menu + data).
  */
 #include "gba_platform.h"
+#include "field/field_objects.h"
 #include "input/touch.h"
 #include "input/typing.h"
 #include "data/touch_texts.h"
@@ -35,6 +36,21 @@ void gba_set_pending_save_slot(u8 slot)
     s_pending_save_slot = slot;
 }
 
+/* Both boot paths skip Place 0. Script 0x17 assigns the purse, the
+ * 8.8 shop multiplier, fixed party member and Leene encounter flag
+ * at offsets 0xB9..0xDF. Never apply these defaults to a loaded save. */
+void gba_new_game(void)
+{
+    extern void MenuNewGameMemory(void);
+    MenuNewGameMemory();
+    game.begun = true;
+    game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
+    game.money = 400u;
+    game.story[STORY_SHOP_PRICES + 1] = 1u;
+    game.story[STORY_MEMBERS_WHO_STAY] = 0x80u;
+    game.story[0x54] |= 0x80u;
+}
+
 void quick_save_return(void)
 {
     /* GameMain() calls start_game() which memsets game up to story before
@@ -50,16 +66,7 @@ void quick_save_return(void)
     if (game.begun) {
         return;
     }
-    extern void MenuNewGameMemory(void);
-    MenuNewGameMemory();
-    game.begun = true;
-    game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = 1u /* FACE_DOWN */ };
-    for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
-    game.march[0] = CRONO;
-    game.story[0] = 0;
-    /* Place 0 (script 0x17, offset 0xDE) sets story[0x54] bit 7 (0x80) at New Game,
-     * which enables Marle's initial appearance in Place 439 (Leene's Bell). */
-    game.story[0x54] |= 0x80u;
+    gba_new_game();
 }
 
 void MoviePlay(unsigned number) { (void)number; }

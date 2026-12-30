@@ -1,7 +1,7 @@
-"""End-to-end SRAM CTS1 save -> cold restart -> CONTINUE test (no state edits).
+"""End-to-end SRAM CTS2 save -> cold restart -> CONTINUE test (no state edits).
 
 Starts a natural new game, finishes Mom/Lucca naming in Crono's House, opens
-MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS1 magic,
+MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS2 magic,
 restarts a fresh emulator instance with the same SRAM bytes, chooses CONTINUER
 on the Title screen, and confirms the World map framework is restored.
 """
@@ -68,10 +68,20 @@ def reach_free_house(p):
     raise AssertionError("Field control not restored after naming")
 
 
+def check_starting_inventory(p, raw):
+    # ARM Game offsets from system/game.h. This route never spends money.
+    game = p.syms["game"]
+    assert p.read_u32(game + 1132, raw) == 400, "Wrong starting purse"
+    story = game + 1248
+    assert p.read_u16(story + 0x1CD, raw) == 0x100, "Wrong shop multiplier"
+    assert p.read_u8(story + 0x1DF, raw) == 0x80, "Crono should stay in the party"
+
+
 def main():
     p = GbaProbe()
     try:
         raw = reach_free_house(p)
+        check_starting_inventory(p, raw)
         start_place = p.read_u16(p.syms["s_last_place"], raw)
         assert start_place == 1, f"Expected Place 1, got {start_place}"
         # Exit house to World 1000 AD where SAVE is naturally enabled
@@ -139,6 +149,7 @@ def main():
         # Wait for World fade-in & palette upload to finish before screenshot
         p2.gba.run(300)
         raw = p2.snapshot()
+        check_starting_inventory(p2, raw)
         restored_fw = fw(p2, raw)
         p2.gba.screenshot("sram_04_restored_world.png")
         assert restored_fw in ("WorldFrameWork", "FieldFrameWork"), f"Unexpected fw {restored_fw}"

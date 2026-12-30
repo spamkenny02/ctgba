@@ -331,7 +331,7 @@ static void configure_game_video(void)
 
 static void start_or_load_game(bool want_continue)
 {
-    extern void MenuNewGameMemory(void);
+    extern void gba_new_game(void);
     extern int  MenuSaveCheck(unsigned place);
     extern void MenuSaveRead(unsigned place);
     extern void gba_set_pending_save_slot(u8 slot);
@@ -349,15 +349,7 @@ static void start_or_load_game(bool want_continue)
         }
     }
     if (!loaded_save) {
-        MenuNewGameMemory();
-        game.begun = true;
-        game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
-        for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
-        game.march[0] = CRONO;
-        game.story[0] = 0;
-        /* Place 0 (script 0x17, offset 0xDE) sets story[0x54] bit 7 (0x80) at New Game,
-         * which enables Marle's initial appearance in Place 439 (Leene's Bell). */
-        game.story[0x54] |= 0x80u;
+        gba_new_game();
     }
     gba_world_stream_reset();
     bool is_world = (game.arrival.place >= 0x1F0u && game.arrival.place <= 0x1F7u);
