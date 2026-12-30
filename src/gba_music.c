@@ -32,6 +32,11 @@ typedef struct IntFade {
     u8  ticks_left;
 } IntFade;
 
+typedef struct Tremolo {
+    s16 level, step, swing;
+    u8 delay, delay_left, rate, timer, shape, growth;
+} Tremolo;
+
 typedef struct MusicTrack {
     u32 event_idx;
     u16 ticks_left;
@@ -64,6 +69,7 @@ typedef struct MusicTrack {
     u8  vib_depth;
     s16 vib_phase;
     s16 vib_offset;
+    Tremolo tremolo;
 
     /* Synth voice state (all integer, Q12 phase & envelope) */
     const s16 *pcm;
@@ -191,6 +197,7 @@ static void update_track_gains(MusicTrack *t)
     s32 v = fade_val(&t->volume);
     if (v < 0)   { v = 0; }
     if (v > 127) { v = 127; }
+    v += (2 * (t->tremolo.level >> 8) * v) >> 8;
 
     s32 vol = (v * (s32)t->expression) >> 8;
     vol = (vol * (s32)s_song_vol) >> 8;
@@ -201,8 +208,40 @@ static void update_track_gains(MusicTrack *t)
     if (right > 255) { right = 255; }
     s32 left = 255 - right;
 
-    t->gain_l = (s16)((vol * left) >> 8);
-    t->gain_r = (s16)((vol * right) >> 8);
+    t->gain_l = (s8)((vol * left) >> 8);
+    t->gain_r = (s8)((vol * right) >> 8);
+}
+
+enum { TREMOLO_DOWN = 1, TREMOLO_BOTH = 2 };
+
+static void restart_tremolo(Tremolo *lfo)
+{
+    lfo->level = 0;
+    lfo->delay_left = lfo->delay;
+    lfo->timer = lfo->rate;
+    lfo->growth = lfo->delay ? 7 : 0;
+    s32 swing = lfo->delay ? lfo->step / 4 : lfo->step;
+    lfo->swing = (s16)(lfo->shape == TREMOLO_DOWN ? -swing : swing);
+}
+
+static bool step_tremolo(Tremolo *lfo)
+{
+    if (!lfo->step) { return false; }
+    if (lfo->delay_left && --lfo->delay_left) { return false; }
+    s32 before = lfo->level >> 8;
+    lfo->level = (s16)(lfo->level + lfo->swing);
+    if (--lfo->timer == 0) {
+        lfo->timer = lfo->rate;
+        s32 next = -lfo->swing;
+        if (lfo->growth) {
+            lfo->growth--;
+            if (lfo->shape == TREMOLO_BOTH || (next < 0) == (lfo->shape == TREMOLO_DOWN)) {
+                next += next < 0 ? -lfo->step / 4 : lfo->step / 4;
+            }
+        }
+        lfo->swing = (s16)next;
+    }
+    return (lfo->level >> 8) != before;
 }
 
 static u32 pitch_to_step_q12(s32 pitch)
@@ -281,6 +320,7 @@ static void key_on_track(MusicTrack *t)
     t->base_pitch_q8 = compute_base_pitch(t, t->note) << 8;
     t->vib_delay_left = t->vib_delay;
     t->vib_offset = 0;
+    restart_tremolo(&t->tremolo);
     update_track_pitch(t);
 
     if (retrigger) {
@@ -294,6 +334,7 @@ static void key_on_track(MusicTrack *t)
 static void step_track_modulation(MusicTrack *t)
 {
     bool vol_dirty = fade_tick(&t->volume) | fade_tick(&t->pan);
+    if (t->env_phase) { vol_dirty |= step_tremolo(&t->tremolo); }
     if (t->pan_loop_left) {
         s32 before = t->pan_loop_level >> 8;
         t->pan_loop_level = (s16)(t->pan_loop_level + t->pan_loop_step);
@@ -524,6 +565,23 @@ static void advance_track_events(MusicTrack *t)
             t->vib_depth = 0;
             t->vib_offset = 0;
             update_track_pitch(t);
+            break;
+        case EVENT_TREMOLO: {
+            Tremolo *lfo = &t->tremolo;
+            unsigned steps = e->rate ? e->rate : 256u;
+            unsigned quarter = e->value * 64u / steps;
+            lfo->delay = e->ticks;
+            lfo->rate = e->rate;
+            lfo->shape = e->shape;
+            lfo->step = e->value ? (s16)(4u * (quarter ? quarter : 1u)) : 0;
+            restart_tremolo(lfo);
+            update_track_gains(t);
+            break;
+        }
+        case EVENT_TREMOLO_OFF:
+            t->tremolo.step = 0;
+            t->tremolo.level = 0;
+            update_track_gains(t);
             break;
         case EVENT_ATTACK:
             t->atk = e->value & 0x0Fu;

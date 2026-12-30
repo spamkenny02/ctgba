@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le pilote traite désormais les commandes de trémolo avec délai, montée progressive, inversion de l'oscillation et réinitialisation à chaque note. Build et régression mGBA passent. Le départ reste à f155 dans les deux cores, les 74 fenêtres contiennent un signal et les 1 946 phases du titre restent sans dérive. La part latérale médiane du titre reste à 20,8 % côté GBA contre 12,6 % côté SNES. La régression ne couvre pas toutes les formes de trémolo. ROM de 17 434 300 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 4 976 octets.
+
 L'interpréteur applique les événements avant de faire avancer les fondus, les glissements et le panoramique du tick, selon l'ordre du pilote de référence. Le traitement du tick reste en ROM. La part latérale médiane du titre passe de 22,2 % à 20,8 % (SNES : 12,6 %). Build, régression et test de continuité passent, et 1 946 phases GBA restent sans dérive. La ROM mesure 17 433 788 octets et la pile libre 5 072 octets.
 
 Le pilote traite maintenant les oscillations de panoramique avec départ depuis le centre relatif de la piste, inversion périodique et retour au panoramique de base à l'arrêt. Build et régression mGBA passent. Le test audio confirme le départ à f155 et 74 fenêtres avec signal. Un relevé direct des phases GBA confirme 1 946 images sans dérive. La part médiane de l'énergie latérale passe de 7,0 % à 22,2 %, contre 12,6 % sur SNES. La commande manquante est prise en charge mais la largeur dépasse désormais la référence dans cette mesure. EWRAM libre de 2 256 octets et pile IWRAM libre de 5 072 octets.
