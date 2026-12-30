@@ -1,0 +1,65 @@
+"""Return through Guardia and Truce Canyon with in-game saves and joypad inputs."""
+import argparse
+from pathlib import Path
+
+from gba_probe import GbaProbe
+import headless_test as ht
+from test_sram_roundtrip import fw, set_sram
+
+
+def play(p, sequence):
+    keys = dict(u=ht.BTN_UP, d=ht.BTN_DOWN, l=ht.BTN_LEFT, r=ht.BTN_RIGHT,
+                a=ht.BTN_A, b=ht.BTN_B)
+    for token in sequence.split():
+        if token.isdigit():
+            p.gba.run(int(token))
+        elif token.startswith("A"):
+            for _ in range(int(token[1:])):
+                p.gba.tap(ht.BTN_A, hold=25, wait=100)
+        else:
+            p.gba.tap(keys[token[0]], hold=int(token[1:]), wait=0)
+
+
+def field(p, label, place):
+    raw = p.snapshot()
+    p.gba.screenshot("return_" + label + ".png")
+    assert fw(p, raw) == "FieldFrameWork", label
+    assert p.read_u16(p.syms["s_last_place"], raw) == place, label
+    return raw
+
+
+def castle(p):
+    play(p, "u120 a25 480 u2110 r660 u1610 u950 300 r120 520 u100 r110 480 "
+            "u95 r110 480 u100 r110 460 d450 l230 d850 l1320 d24 A12 d420 "
+            "l1080 u1450 r224 u270 a25 640 u595 l167 u400 1700")
+    raw = field(p, "reunion", 0x7A)
+    # mGBA OAM. Marle occupies the third palette behind Lucca and Crono.
+    rows = [raw[i] for i in range(0xC00, 0x1000, 8)
+            if not raw[i + 1] & 2 and raw[i + 5] >> 4 == 2 and raw[i] < 80]
+    assert len(rows) >= 2, f"Marle outside the upper half: {rows}"
+    play(p, "A110 d210")
+    raw = field(p, "party", 0x7A)
+    assert p.read_u8(p.syms["game"] + 1248, raw) == 33
+    assert p.read_bytes(p.syms["field_party"], 3, raw) == bytes([1, 3, 2])
+    print("[PASS] Marle visible and reunited in Guardia")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("save", type=Path)
+    args = parser.parse_args()
+    p = GbaProbe()
+    try:
+        p.gba.sample_endpoints_only = True
+        data = args.save.read_bytes()
+        assert data[256:260] == b"CTS2"
+        set_sram(p.gba, data)
+        play(p, "160 d10 30 a10 600")
+        assert fw(p, p.snapshot()) == "WorldFrameWork"
+        castle(p)
+    finally:
+        p.close()
+
+
+if __name__ == "__main__":
+    main()

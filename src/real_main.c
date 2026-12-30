@@ -115,6 +115,21 @@ static void sync_real_field_sprites(u16 frame)
         cam_x = 0;
         cam_y = 0;
     }
+    /* Marle reappears above the stairs in the queen's chamber. On a
+     * 160-line screen the leader can be more than half a screen below
+     * her. Follow her down until normal framing fits both characters. */
+    if (s_last_place == 0x7Au && !field_party.player_control && found_leader) {
+        for (u32 i = 0; i < object_count && i < FIELD_OBJECTS; i++) {
+            const FieldObject *o = &field_objects[i];
+            if (o->type != OBJECT_APART || o->kind != MARLE || o->out_of_play ||
+                o->drawing_state <= 0 || o->y == NO_PLACE_YET) { continue; }
+            s16 focus = (s16)((o->y >> 4) - GBA_SCREEN_HEIGHT / 4);
+            if (focus < cam_y && cam_y - focus < GBA_SCREEN_HEIGHT / 2) {
+                cam_y = focus;
+            }
+            break;
+        }
+    }
     s16 max_x = (s16)s_place_cache.width_px - GBA_SCREEN_WIDTH;
     s16 max_y = (s16)s_place_cache.height_px - GBA_SCREEN_HEIGHT;
     if (max_x < 0) { max_x = 0; }

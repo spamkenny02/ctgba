@@ -106,6 +106,12 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
 
+### Réapparition de Marle à Guardia
+
+Depuis build/savafteryakra.sav, CONTINUER à froid, château 0x78, escaliers 0x1D4 et chambre 0x7A. Approche par le sud, Crono à y=770 et Marle à y=687. Le cadrage sur le seul héros la coupait entièrement (mr12.png). Pendant la scène, le rendu suit Marle si elle agit séparément au-dessus de Crono. Vérification des deux approches ma2.png et ma2b.png. Test reproductible avec `python3 tools/test_marle_return.py build/savafteryakra.sav`, lecture des sprites OAM, indicateur de scénario 28 → 33 et groupe 1/3/2. Retour par la forêt, sauvegarde devant le canyon build/savcanyonback.sav, CRC 3ACF2661. Parcours aux touches, sans écriture de progression.
+
+Build Linux 17 427 320 octets, SHA-256 9c1ad022b488b7db5e41d12abd70e9b94659b10d6f8123371486a85c07c3a983, B2=96 et BD=F0. EWRAM 0203C524 (15 068 libres), IWRAM 0300615C (7 588 libres). realgame, SRAM integrity, roundtrip et Leene --canyon réussis. Deux victoires en 0x70, portail en 0x71 et retour en 0x08. Le dialogue masque Marle et Lucca dans ma36.png. Aucun diagnostic forcé.
+
 ### Victoire contre Yakra
 
 **Compilation Linux.** ROM locale `build/ct_gba_realgame.gba`, 17 427 192 octets sur 32 Mio, SHA-256 `19234340dd20b00743c9f2a04e23ea10fa8acd4d8049f9c2aae0f68396b72ce6`. En-tête B2=96 et BD=F0. EWRAM 0x0203C524 (15 068 octets libres), IWRAM 0x0300615C (7 588 octets avant le haut de pile). L'édition de liens utilise aussi `--wrap=BattleGiveBackPoints` sous PowerShell, sans exécution Windows ici.
