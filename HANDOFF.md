@@ -86,6 +86,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Avec l'écho activé, `test_title_intro.py --pixels` confirme 1 946 phases sans dérive et 1 288 images RGB5 identiques après la mise à plat du pendule.
+
+Le pilote traite les envois vers l'écho, la durée de retard des métadonnées et les fondus de volume et de réinjection. Il utilise une ligne mono 16 bits en EWRAM et redistribue son retour aux deux canaux. Le chemin ARM réutilise les contributions stéréo déjà calculées. Le filtre FIR du DSP et son traitement stéréo restent à reproduire dans le pilote. Sur le titre, aucune fenêtre de dix images se terminant entre f220 et f950 n'est entièrement silencieuse. Build et régression mGBA passent, header 0x96/checksum 0xF0. ROM de 17 433 276 octets, EWRAM libre de 2 256 octets et pile IWRAM libre de 5 136 octets.
+
 Une mesure image par image sur démarrage sans touches situe le premier signal à f112 dans mGBA et f155 dans Snes9x. Le titre GBA prépare désormais son premier tampon pendant la dernière image d'attente et le nouveau build produit son premier signal à f155. La régression mGBA passe. Pendant les coupures relevées avant ce changement, les voix 1 et 2 avaient déjà atteint la fin de leur échantillon non bouclé pendant que leurs compteurs de note continuaient. Le pilote GBA ne traite pas les commandes d'écho. La contribution de l'écho au signal SNES reste à isoler.
 
 Sur `a7811ee`, un démarrage sans touches dans mGBA et Snes9x a mesuré le RMS par fenêtres de dix images jusqu'à f900, sans exporter de PCM. Première fenêtre non nulle à f120 côté GBA et f160 côté SNES. Entre f180 et f900, dix fenêtres GBA ont un RMS exactement nul, contre zéro côté SNES. Entre f140 et f250, les deux tampons GBA sont eux-mêmes entièrement nuls aux images multiples de dix. Cela oriente le diagnostic de ces coupures vers la production PCM en amont du DMA. Les fenêtres sont indexées par image de chaque émulateur et les niveaux absolus dépendent du core. Rapport local ignoré `build/tests/audio_rms_comparison.json`, lié au SHA-256 de la ROM GBA testée.

@@ -37,6 +37,7 @@ typedef struct MusicTrack {
     u16 ticks_left;
     u8  active;
     u8  percussion;
+    bool echo_send;
     u8  slur;
     bool slurred;
     u8  instrument;
@@ -87,6 +88,12 @@ static u8  s_song_mark;
 u8 gba_music_song_mark(void) { return s_song_mark; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
+static IntFade s_echo_volume, s_echo_feedback;
+/* One signed 16-bit delay line shared by both output channels. */
+enum { ECHO_MAX_SAMPLES = 4358 };
+static EWRAM_BSS s16 s_echo_line[ECHO_MAX_SAMPLES];
+static u16 s_echo_length, s_echo_pos;
+static bool s_echo_active;
 static u8  s_tempo_acc;
 static u8  s_master_vol = 127;
 static bool s_paused;
@@ -129,7 +136,7 @@ static s32 s_quant_error_l, s_quant_error_r;
 
 static void fade_set(IntFade *f, s32 value)
 {
-    f->level = value << 8;
+    f->level = value * 256;
     f->step = 0;
     f->ticks_left = 0;
 }
@@ -140,7 +147,7 @@ static void fade_start(IntFade *f, s32 target, u8 ticks)
         fade_set(f, target);
         return;
     }
-    f->step = ((target << 8) - f->level) / (s32)ticks;
+    f->step = (target * 256 - f->level) / (s32)ticks;
     f->ticks_left = ticks;
 }
 
@@ -566,6 +573,17 @@ static void advance_track(MusicTrack *t)
                 update_track_gains(&s_tracks[i]);
             }
             break;
+        case EVENT_ECHO:
+            t->echo_send = e->value != 0;
+            s_echo_active |= t->echo_send;
+            break;
+        case EVENT_ECHO_VOLUME:
+        case EVENT_ECHO_VOLUME_FADE:
+            fade_start(&s_echo_volume, (s8)e->value, e->ticks);
+            break;
+        case EVENT_ECHO_FEEDBACK:
+            fade_start(&s_echo_feedback, (s8)e->value, e->ticks);
+            break;
         case EVENT_LOOP_START:
         case EVENT_LOOP_END:
         case EVENT_JUMP_ON_PASS:
@@ -625,6 +643,13 @@ void gba_music_play(u8 song_id)
     s_song_id   = song_id;
     s_song_mark = 0u;
     s_song_vol  = sound_songs[song_id].volume;
+    u32 delay = sound_songs[song_id].echo_length & 15u;
+    s_echo_length = delay ? (u16)((delay * 268435u + 462u) / 924u) : 1u;
+    s_echo_pos = 0;
+    s_echo_active = false;
+    memset(s_echo_line, 0, s_echo_length * sizeof(*s_echo_line));
+    fade_set(&s_echo_volume, 0);
+    fade_set(&s_echo_feedback, 0);
     fade_set(&s_tempo, 94);
     s_tempo_acc = 0u;
     s_tick_acc  = 0u;
@@ -677,6 +702,7 @@ enum { MUSIC_CHUNK_SAMPLES = 32 };
  * In Q12 at the GBA timer rate, round the decrement to 28 per sample. */
 enum { MUSIC_RELEASE_Q12 = 28 };
 static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
+static s32 s_echo_send[MUSIC_CHUNK_SAMPLES];
 
 IWRAM_CODE __attribute__((target("arm"), noinline))
 static void mix_voice(MusicTrack *t, u32 count)
@@ -688,6 +714,7 @@ static void mix_voice(MusicTrack *t, u32 count)
     s32 env = t->env_q12;
     unsigned phase = t->env_phase;
     s32 gain_l = t->gain_l, gain_r = t->gain_r;
+    bool echo_send = t->echo_send;
     s32 attack = (t->atk + 1u) * 32u, decay = (t->dcy + 1u) * 3u;
     s32 sustain = (t->sl + 1u) * 512u, release = t->sr;
     /* Skip per-sample state/bounds dispatch only when neither can change
@@ -708,8 +735,11 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
             pos += step;
             s32 shaped = (sample * env) >> 12;
-            s_mix_l[n] += (shaped * gain_l) >> 8;
-            s_mix_r[n] += (shaped * gain_r) >> 8;
+            s32 left = (shaped * gain_l) >> 8;
+            s32 right = (shaped * gain_r) >> 8;
+            s_mix_l[n] += left;
+            s_mix_r[n] += right;
+            if (echo_send) { s_echo_send[n] += (left + right) >> 1; }
         }
     } else {
         for (u32 n = 0; n < count; n++) {
@@ -745,11 +775,33 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
             pos += step;
             s32 shaped = (sample * env) >> 12;
-            s_mix_l[n] += (shaped * gain_l) >> 8;
-            s_mix_r[n] += (shaped * gain_r) >> 8;
+            s32 left = (shaped * gain_l) >> 8;
+            s32 right = (shaped * gain_r) >> 8;
+            s_mix_l[n] += left;
+            s_mix_r[n] += right;
+            if (echo_send) { s_echo_send[n] += (left + right) >> 1; }
         }
     }
     t->pos_q12 = pos; t->env_q12 = env; t->env_phase = (u8)phase;
+}
+
+IWRAM_CODE __attribute__((target("arm"), noinline))
+static void mix_echo(u32 count)
+{
+    s32 volume = fade_val(&s_echo_volume), feedback = fade_val(&s_echo_feedback);
+    unsigned pos = s_echo_pos, length = s_echo_length;
+    for (u32 n = 0; n < count; n++) {
+        s32 delayed = s_echo_line[pos];
+        s32 next = s_echo_send[n] + ((delayed * feedback) >> 7);
+        if (next > 32767) { next = 32767; }
+        if (next < -32768) { next = -32768; }
+        s_echo_line[pos] = (s16)next;
+        if (++pos == length) { pos = 0; }
+        s32 wet = (delayed * volume) >> 7;
+        s_mix_l[n] += wet;
+        s_mix_r[n] += wet;
+    }
+    s_echo_pos = (u16)pos;
 }
 
 IWRAM_CODE
@@ -779,6 +831,8 @@ void gba_music_mix_frame(void)
             u16 sum = (u16)s_tempo_acc + (u16)tempo;
             s_tempo_acc = (u8)sum;
             if (sum > 255) {
+                fade_tick(&s_echo_volume);
+                fade_tick(&s_echo_feedback);
                 for (u32 i = 0; i < SONG_TRACKS; i++) {
                     if (s_tracks[i].active) { advance_track(&s_tracks[i]); }
                 }
@@ -790,7 +844,9 @@ void gba_music_mix_frame(void)
         if (count > MUSIC_CHUNK_SAMPLES) { count = MUSIC_CHUNK_SAMPLES; }
         memset(s_mix_l, 0, count * sizeof(s32));
         memset(s_mix_r, 0, count * sizeof(s32));
+        if (s_echo_active) { memset(s_echo_send, 0, count * sizeof(s32)); }
         for (u32 i = 0; i < SONG_TRACKS; i++) { mix_voice(&s_tracks[i], count); }
+        if (s_echo_active) { mix_echo(count); }
         for (u32 n = 0; n < count; n++) {
             s32 acc_l = s_mix_l[n], acc_r = s_mix_r[n];
             if (s_sfx.frames_left > 0u) {
