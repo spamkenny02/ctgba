@@ -421,7 +421,7 @@ static void start_or_load_game(bool want_continue)
         for (u16 i = 0; i < 240u; i++) {
             gba_video_set_bg_palette(i, s_place_cache.palette[i]);
         }
-        gba_video_set_brightness(15);
+        gba_video_set_brightness(0);
         s_last_place = game.arrival.place;
     }
 }
@@ -578,7 +578,6 @@ int main(void)
                     for (u16 i = 0; i < 240u; i++) {
                         gba_video_set_bg_palette(i, s_place_cache.palette[i]);
                     }
-                    gba_video_set_brightness(15);
                     s_last_place = game.arrival.place;
                 }
             }
@@ -592,5 +591,10 @@ int main(void)
         last_fw = cur_fw;
         frame++;
         if (!flying) { gba_video_vblank_flush(); }
+        /* The native field does not use picture_send. Reveal it only
+         * after the map, sprites, palette and scroll have been published. */
+        if (cur_fw == FieldFrameWork) {
+            gba_video_set_brightness(picture.off ? 0u : picture.brightness);
+        }
     }
 }

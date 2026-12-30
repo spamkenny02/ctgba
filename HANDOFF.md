@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,22 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Procès de Crono et prison de Guardia
+
+La version du MiSTer est `2e66268d` (`CTGBA.gba`). Le correctif suivant est local, testé sous mGBA. Au retour des témoignages, des tuiles de la salle d’audience apparaissaient avec le défilement du décor précédent. La GBA masque désormais les transferts dès la prise de contrôle par le terrain, même entre deux cartes du même moteur. Elle applique `picture.off` et `picture.brightness` après la mise à jour vidéo.
+
+Sur la version précédente, trois instantanés montrent des décalages horizontaux de 384, 248 et 360 px avec `BLDY=0` pour une carte de 256 px. Le test échantillonne la transition après chaque appui et vérifie que l’écran est noir lorsque le décalage dépasse les 16 px disponibles. Il ne couvre pas toutes les images du fondu.
+
+ROM locale `b3accd25566edfbeba238c820534e0cf5932a42edc9417c68e767573f9b6a241`, 17 428 016 octets. En-tête `96/F0`, EWRAM libre 30 396 octets, pile disponible 7 620 octets. Sur les cinq départs du bilan ci-dessous, les empreintes des trajets, du défilement et des décors restent identiques. Mesures avant → après en mises à jour par seconde, avec p95 inchangé dans chaque scène.
+
+| Scène | 2e66268d | b3accd25 | p95 en VBlank |
+|---|---:|---:|---:|
+| Dialogue maison | 54,46 | 54,46 | 2 |
+| Marche maison | 57,68 | 57,43 | 1 |
+| Fête | 36,92 | 37,54 | 2 |
+
+Avec la SRAM locale du retour de Marle devant la fête (emplacement 1, scénario 39), lancer `python3 tools/test_guardia_trial.py /chemin/vers/sav1000marle.sav` après compilation. Le test utilise uniquement les commandes du jeu après chargement de la SRAM. Il traverse la forêt, gagne le combat contre les Hetake, suit l’arrestation et le procès, puis vérifie la reprise du contrôle dans la cellule (carte `0x47`, scénario 45). Six échantillons de transfert vers le tribunal sont restés noirs sur la ROM `b3accd25`. L’évasion reste à tester.
 
 ### Bilan des optimisations nocturnes
 
