@@ -67,6 +67,12 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
 
+### Manoria et fenêtres de combat
+
+Depuis 33ebfc3, progression aux touches sous mGBA, sans modification de RAM. Interrupteurs, cinq adversaires, orgue, abri et sauvegarde 0x83 (CRC 6734A3A4). Passage nord vers 0x84, victoire sur deux Naga-ettes et deux Hench, dernier abri puis sauvegarde locale build/savyakra.sav (CTS2, CRC 478B7430, 3 825 G, 14 Toniques, 135/127/140 PV). Après CONTINUER, droite 390 images et haut 2 100 mènent à Leene en 0xC6. Un détour vers le bas relance les gardes.
+
+Sur ce détour (bas 76, droite 410, haut 1 940), la colonne 9 de la ligne 1 de SBB22 contenait encore E0BE, le « e » de Naga-ette. Extension du masque de fin de nom aux colonnes 7 à 11, selon KIND_NAME_LETTERS. Vérification visuelle yak1.png puis zxguard.png, E0FF sur les cinq cases et seconde commande visible en colonne 14. Linux 17 426 884 octets, SHA-256 41020fa9c8ec1e0a082c616497703be51e20515d6d7d165ebc71188317b4d596, B2=96, BD=F0, EWRAM 0203C524, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip et Leene --canyon réussis. Aucun diagnostic forcé.
+
 ### Nouvelle partie et prix de Truce
 
 Le démarrage direct à Place 1 omettait les 400 G, le multiplicateur 0x0100 de STORY_SHOP_PRICES et le masque 0x80 de STORY_MEMBERS_WHO_STAY du script 0x17. Les deux chemins de nouvelle partie partagent maintenant ces initialisations. Les anciennes sauvegardes restent inchangées.

@@ -218,10 +218,10 @@ def check_canyon(p):
             break
     raw = check("commands", 0x71, "BattleGfxFrameWork")
     # BG2/SBB22, row 1. Confirm the command is visible before checking the
-    # last two cells previously occupied by the enemy name.
-    row = struct.unpack_from("<9H", raw, p.VRAM_BASE + 22 * 2048 + 64)
+    # full tail reserved for English enemy names.
+    row = struct.unpack_from("<12H", raw, p.VRAM_BASE + 22 * 2048 + 64)
     assert row[2:6] == (0xE0A0, 0xE0CD, 0xE0CD, 0xE0E8), row
-    assert row[7:9] == (0xE0FF, 0xE0FF), row
+    assert row[7:12] == (0xE0FF,) * 5, row
     # Both rows of the message canvas used to overwrite font tiles in CBB2.
     # Follow the HP changes without depending on the exact damage rolled.
     digits = p.VRAM_BASE + 2 * 16384 + 0x73 * 32

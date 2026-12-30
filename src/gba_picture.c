@@ -870,7 +870,7 @@ void picture_send(void)
              * complete gauge and MP value inside the GBA's 30 columns. */
             bool panel = battle_menu.level == LEVEL_COMMANDS || battle_menu.put_aside;
             /* The first command window replaces columns 0..6 of the
-             * enemy list, but English enemy names extend through column 8.
+             * enemy list, but English enemy names occupy columns 1..11.
              * The second window owns the tail when it is open. */
             bool hide_tail = battle_menu.level == LEVEL_COMMANDS && !battle_menu.put_aside &&
                              battle_menu.window_open[0] && !battle_menu.window_open[1];
@@ -880,7 +880,7 @@ void picture_send(void)
                 for (u32 x = 0; x < 30u; x++) {
                     u32 source = x + (panel && x >= spacer ? 1u : 0u);
                     se_mem[22][(top + y) * 32u + x] =
-                        hide_tail && (source == 7u || source == 8u)
+                        hide_tail && (source >= 7u && source <= KIND_NAME_LETTERS)
                         ? (u16)((14u << 12) | LETTER_BLANK) : s_battle_window_text[y][source];
                 }
             }
