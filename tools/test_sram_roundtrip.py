@@ -102,11 +102,14 @@ def main():
         p.gba.tap(ht.BTN_A, hold=12, wait=180)
         sram = get_sram(p.gba)
         magic = bytes(sram[GAME1_OFF:GAME1_OFF + 4])
-        if magic != b"CTS1":
+        if magic != b"CTS2":
             p.gba.screenshot("sram_02b_after_save_try.png")
-            raise AssertionError(f"Expected CTS1 at SRAM+0x{GAME1_OFF:x}, got {magic!r}")
-        payload_len = struct.unpack_from("<I", sram, GAME1_OFF + 4)[0]
-        print(f"[PASS] Saved game1.sav: magic=CTS1, payload={payload_len} B")
+            raise AssertionError(f"Expected CTS2 at SRAM+0x{GAME1_OFF:x}, got {magic!r}")
+        payload_len, stored_crc = struct.unpack_from("<II", sram, GAME1_OFF + 4)
+        import zlib
+        actual_crc = zlib.crc32(bytes(sram[GAME1_OFF + 12:GAME1_OFF + 12 + payload_len])) & 0xFFFFFFFF
+        assert actual_crc == stored_crc, f"CRC mismatch: {actual_crc:#x} != {stored_crc:#x}"
+        print(f"[PASS] Saved game1.sav: magic=CTS2, payload={payload_len} B, crc32=0x{stored_crc:08X}")
     finally:
         p.close()
 

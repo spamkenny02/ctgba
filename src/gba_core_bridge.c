@@ -153,11 +153,56 @@ typedef struct GbaSaveSlotMap {
     u32 capacity;
 } GbaSaveSlotMap;
 
-#define GBA_SAVE_MAGIC0 0x43u /* 'C' */
-#define GBA_SAVE_MAGIC1 0x54u /* 'T' */
-#define GBA_SAVE_MAGIC2 0x53u /* 'S' */
-#define GBA_SAVE_MAGIC3 0x31u /* '1' */
-#define GBA_SAVE_HDR    8u
+#define GBA_SAVE_MAGIC0   0x43u /* 'C' */
+#define GBA_SAVE_MAGIC1   0x54u /* 'T' */
+#define GBA_SAVE_MAGIC2   0x53u /* 'S' */
+#define GBA_SAVE_V1       0x31u /* '1' (legacy, no CRC) */
+#define GBA_SAVE_V2       0x32u /* '2' (CRC-32 + verify-after-write) */
+#define GBA_SAVE_V1_HDR   8u
+#define GBA_SAVE_V2_HDR   12u
+
+/* Compact 64-byte ROM nibble table (0 B EWRAM, ~3x faster than bit-by-bit on ARM7TDMI). */
+static const u32 k_sram_crc32_nibble[16] = {
+    0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu,
+    0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+    0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu,
+    0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu,
+};
+
+static u32 sram_crc32_mem(const u8 *data, u32 n)
+{
+    u32 crc = 0xFFFFFFFFu;
+    for (u32 i = 0; i < n; i++) {
+        crc ^= data[i];
+        crc = (crc >> 4) ^ k_sram_crc32_nibble[crc & 0x0Fu];
+        crc = (crc >> 4) ^ k_sram_crc32_nibble[crc & 0x0Fu];
+    }
+    return ~crc;
+}
+
+static u32 sram_crc32_bus(volatile const u8 *src, u32 n)
+{
+    u32 crc = 0xFFFFFFFFu;
+    for (u32 i = 0; i < n; i++) {
+        crc ^= src[i];
+        crc = (crc >> 4) ^ k_sram_crc32_nibble[crc & 0x0Fu];
+        crc = (crc >> 4) ^ k_sram_crc32_nibble[crc & 0x0Fu];
+    }
+    return ~crc;
+}
+
+static u32 sram_read_u32(volatile const u8 *src)
+{
+    return (u32)src[0] | ((u32)src[1] << 8) | ((u32)src[2] << 16) | ((u32)src[3] << 24);
+}
+
+static void sram_write_u32(volatile u8 *dst, u32 v)
+{
+    dst[0] = (u8)(v & 0xFFu);
+    dst[1] = (u8)((v >> 8) & 0xFFu);
+    dst[2] = (u8)((v >> 16) & 0xFFu);
+    dst[3] = (u8)((v >> 24) & 0xFFu);
+}
 
 static const GbaSaveSlotMap k_save_slots[] = {
     { "game1.sav",  0x0100u, 2048u },
@@ -177,17 +222,43 @@ static const GbaSaveSlotMap *find_save_slot(const char *slot)
     return NULL;
 }
 
-static bool slot_has_magic(const GbaSaveSlotMap *m)
+/* Returns payload length (>0) and header size if slot holds a valid CTS2 or legacy CTS1 record. */
+static u32 slot_validate(const GbaSaveSlotMap *m, u32 *out_hdr)
 {
     volatile const u8 *src = GBA_SRAM_BASE + m->base_off;
-    return src[0] == GBA_SAVE_MAGIC0 && src[1] == GBA_SAVE_MAGIC1 &&
-           src[2] == GBA_SAVE_MAGIC2 && src[3] == GBA_SAVE_MAGIC3;
+    if (src[0] != GBA_SAVE_MAGIC0 || src[1] != GBA_SAVE_MAGIC1 || src[2] != GBA_SAVE_MAGIC2) {
+        return 0u;
+    }
+    if (src[3] == GBA_SAVE_V2) {
+        u32 stored = sram_read_u32(src + 4);
+        u32 max_payload = m->capacity - GBA_SAVE_V2_HDR;
+        if (stored == 0u || stored > max_payload) {
+            return 0u;
+        }
+        u32 want_crc = sram_read_u32(src + 8);
+        if (sram_crc32_bus(src + GBA_SAVE_V2_HDR, stored) != want_crc) {
+            return 0u;
+        }
+        *out_hdr = GBA_SAVE_V2_HDR;
+        return stored;
+    }
+    if (src[3] == GBA_SAVE_V1) {
+        u32 stored = sram_read_u32(src + 4);
+        u32 max_payload = m->capacity - GBA_SAVE_V1_HDR;
+        if (stored == 0u || stored > max_payload) {
+            return 0u;
+        }
+        *out_hdr = GBA_SAVE_V1_HDR;
+        return stored;
+    }
+    return 0u;
 }
 
 bool gba_save_exists(void)
 {
+    u32 hdr = 0u;
     for (u32 i = 0; i < 3u; i++) {
-        if (slot_has_magic(&k_save_slots[i])) {
+        if (slot_validate(&k_save_slots[i], &hdr) != 0u) {
             return true;
         }
     }
@@ -197,19 +268,19 @@ bool gba_save_exists(void)
 size_t nshvc_save_read(const char *slot, void *out, size_t max_bytes)
 {
     const GbaSaveSlotMap *m = find_save_slot(slot);
-    if (m == NULL || !slot_has_magic(m)) {
+    if (m == NULL || out == NULL || max_bytes == 0u) {
         return 0u;
     }
-    volatile const u8 *src = GBA_SRAM_BASE + m->base_off;
-    u32 stored = (u32)src[4] | ((u32)src[5] << 8) | ((u32)src[6] << 16) | ((u32)src[7] << 24);
-    u32 max_payload = m->capacity - GBA_SAVE_HDR;
-    if (stored == 0u || stored > max_payload) {
+    u32 hdr = 0u;
+    u32 stored = slot_validate(m, &hdr);
+    if (stored == 0u) {
         return 0u;
     }
+    volatile const u8 *src = GBA_SRAM_BASE + m->base_off + hdr;
     u32 n = (stored < max_bytes) ? stored : (u32)max_bytes;
     u8 *dst = (u8 *)out;
     for (u32 i = 0; i < n; i++) {
-        dst[i] = src[GBA_SAVE_HDR + i];
+        dst[i] = src[i];
     }
     return n;
 }
@@ -217,24 +288,38 @@ size_t nshvc_save_read(const char *slot, void *out, size_t max_bytes)
 int nshvc_save_write(const char *slot, const void *data, size_t bytes)
 {
     const GbaSaveSlotMap *m = find_save_slot(slot);
-    if (m == NULL) {
+    if (m == NULL || data == NULL || bytes == 0u) {
         return -1;
     }
-    u32 max_payload = m->capacity - GBA_SAVE_HDR;
-    u32 n = (bytes > max_payload) ? max_payload : (u32)bytes;
-    volatile u8 *dst = GBA_SRAM_BASE + m->base_off;
-    const u8 *src = (const u8 *)data;
-    for (u32 i = 0; i < n; i++) {
-        dst[GBA_SAVE_HDR + i] = src[i];
+    u32 max_payload = m->capacity - GBA_SAVE_V2_HDR;
+    if (bytes > max_payload) {
+        return -1; /* Reject overflow instead of truncating silently. */
     }
-    dst[4] = (u8)(n & 0xFFu);
-    dst[5] = (u8)((n >> 8) & 0xFFu);
-    dst[6] = (u8)((n >> 16) & 0xFFu);
-    dst[7] = (u8)((n >> 24) & 0xFFu);
+    u32 n = (u32)bytes;
+    const u8 *src = (const u8 *)data;
+    volatile u8 *dst = GBA_SRAM_BASE + m->base_off;
+    u32 crc = sram_crc32_mem(src, n);
+
+    /* Clear magic first so a power loss mid-write cannot look valid. */
+    dst[0] = 0u;
+    dst[1] = 0u;
+    dst[2] = 0u;
+    dst[3] = 0u;
+    for (u32 i = 0; i < n; i++) {
+        dst[GBA_SAVE_V2_HDR + i] = src[i];
+    }
+    sram_write_u32(dst + 4, n);
+    sram_write_u32(dst + 8, crc);
+    /* Verify-after-write directly across the 8-bit SRAM bus. */
+    if (sram_read_u32(dst + 4) != n || sram_read_u32(dst + 8) != crc ||
+        sram_crc32_bus(dst + GBA_SAVE_V2_HDR, n) != crc) {
+        return -2;
+    }
+    /* Commit magic last. */
     dst[0] = GBA_SAVE_MAGIC0;
     dst[1] = GBA_SAVE_MAGIC1;
     dst[2] = GBA_SAVE_MAGIC2;
-    dst[3] = GBA_SAVE_MAGIC3;
+    dst[3] = GBA_SAVE_V2;
     return 0;
 }
 
@@ -245,7 +330,7 @@ int nshvc_save_delete(const char *slot)
         return -1;
     }
     volatile u8 *dst = GBA_SRAM_BASE + m->base_off;
-    for (u32 i = 0; i < GBA_SAVE_HDR; i++) {
+    for (u32 i = 0; i < GBA_SAVE_V2_HDR; i++) {
         dst[i] = 0u;
     }
     return 0;
