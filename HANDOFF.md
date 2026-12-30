@@ -86,6 +86,9 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Dernière passation
 
+- **Vérifications supplémentaires sur la ROM `fe73eb4` (rencontre naturelle Marle + audit `600 AD`)** *(aucun code ROM modifié)* :
+  - **Progression naturelle aux touches** (`Place 1 → naming → World → Place 5 → Place 0x1B7 → choc Marle`, `task-6670`) : `Place 0x1B7` atteint à `(392, 276)`, choc déclenché à `(392, 218)` (`ctrl=0`), fin de cinématique propre (`ctrl=1`, Crono `(360, 218)`, Marle `(439, 221)`). Captures inspectées : `ch1_cur_01_marle_bump.png` et `ch1_cur_02_after_bump.png`.
+  - **Audit visuel `600 AD` (diagnostic forcé temporaire supprimé, `task-6681`)** : `8/8` lieux chargés sans crash ni corruption de palette/tuiles sur les objets courants (`audit_600ad_sheet.png` inspecté) : `0x1F1` (`world_frame_work`), `0x070`, `0x072`, `0x079`, `0x07D`, `0x08A`, `0x08E`, `0x090`.
 - **Validation `Battle` + `Tonic` (`bag_counts[0]`: `2 → 1`) après `cb19b38`** *(diagnostic forcé temporaire `build/diag_btl_tonic.gba` compilé contre les objets courants, supprimé après test)* :
   - `python tools/test_battle_transition.py` : **`[PASS]`** (`Field → Battle → Blue Imp HP 0 → Field, Place 0x71`, `battle_live_ready.png` inspecté).
   - **Mystery résolu sur *Tonic*** : dans `native/ct/src/battle/items_and_records_back.c:78`, le moteur de combat travaille sur une copie temporaire (`battle_items`) et ne recopie `game.bag_counts[]` qu'à la fin du combat. Observé en live : avant *Tonic* `hp0=65, bag_items[0]=0xBD, bag_counts[0]=2` → en combat après *Tonic* `hp0=66, bi0=0x80BD, bag_counts[0]=2` → après victoire et retour `field_frame_work` : **`bag_items[0]=0xBD, bag_counts[0]=1`**. (Aucun code ROM modifié : ce commit ne touche que la documentation.)
