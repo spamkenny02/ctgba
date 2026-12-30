@@ -64,22 +64,57 @@ def enter_square(p):
     return raw
 
 
+def naming_taps(p, label, taps, hold, wait, settle=0):
+    """Preserve the route's A taps while sampling the first menu upload."""
+    g = p.gba
+    entered = None
+    visible = None
+    half = p.syms["s_half"]
+    previous = p.read_u8(half)
+    period = hold + wait
+    limit = taps * period
+    for frame in range(limit + settle):
+        if frame < limit and frame % period < hold:
+            g.keys.add(ht.BTN_A)
+        else:
+            g.keys.discard(ht.BTN_A)
+        g.run(1)
+        raw = p.snapshot()
+        current = p.read_u8(half, raw)
+        if entered is None and framework(p, raw) == "MenuFrameWork":
+            entered = frame
+            if settle:
+                limit = (frame // period + 1) * period
+        if entered is not None and frame - entered < 180:
+            age = frame - entered
+            assert current != previous, (label, "audio page stalled", age)
+            darkness = struct.unpack_from("<H", raw, 0x454)[0]
+            if age == 27:
+                g.screenshot(f"naming_{label}_upload.png")
+            if age > 0 and visible is None:
+                if darkness == 16:
+                    assert not any(g.last_rgb), (label, "visible during upload", age)
+                elif any(g.last_rgb):
+                    visible = age
+                    assert age > 27, (label, "premature reveal", age)
+            if age == 179:
+                assert visible is not None and any(g.last_rgb) and darkness == 0, (label, visible, darkness)
+                g.screenshot(f"naming_{label}_ready.png")
+                print(f"[PASS] {label} fade visible at +{visible}, 180 audio page changes")
+        previous = current
+        if frame + 1 == limit + settle:
+            break
+    assert entered is not None and frame - entered >= 179, (label, "naming transition missing")
+
+
 def main(north_gate=False, canyon=False):
     p = GbaProbe()
-    p.gba.sample_endpoints_only = canyon  # No audio assertions on this route.
+    p.gba.sample_endpoints_only = canyon  # The audio page check uses RAM, without collecting samples.
     try:
         p.gba.run(160)
         p.gba.tap(ht.BTN_A, hold=6, wait=20)
         p.gba.run(500)
-        for _ in range(40):
-            if framework(p, p.snapshot()) == "MenuFrameWork":
-                break
-            p.gba.tap(ht.BTN_A, hold=12, wait=45)
-        else:
-            raise AssertionError("Naming menu not reached")
-        # The framework is installed before the naming screen's opening fade
-        # finishes. Wait for its keyboard to accept confirmation.
-        p.gba.run(240)
+        naming_taps(p, "Lucca", 40, 12, 45, settle=240)
         p.gba.tap(ht.BTN_A, hold=30, wait=30)
         p.gba.tap(ht.BTN_START, hold=30, wait=180)
         for _ in range(80):
@@ -180,7 +215,8 @@ def check_canyon(p):
 
     # Bump, recover pendant, return it and name Marle.
     play("U216 100 l50 370 A34 R429 R441 U173 a30 390 "
-         "R489 U164 a25 410 L432 D213 a25 500 A42")
+         "R489 U164 a25 410 L432 D213 a25 500")
+    naming_taps(p, "Marle", 42, 25, 100)
     check("naming", 0x1B7, "MenuFrameWork")
     play("s35 250 A12 L373 "
          "D456 L375 D484 a25 490 L343 D509 D517 a30 600")

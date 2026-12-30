@@ -1,6 +1,6 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-[Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
@@ -66,6 +66,16 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Ouverture des menus
+
+Avant le premier envoi de l’image, la préparation du menu réutilisait déjà les tuiles visibles du terrain. Le changement de moteur d’affichage applique désormais le niveau noir initial de MenuTransfersReset avant le chargement. Le fondu du jeu reprend ensuite la main, sans ajouter d’attente.
+
+Sur mGBA, le parcours de diagnostic par pressions de A espacées de 51 VBlank reproduisait des tuiles roses de +27 à +111 inclus sur 7859c068. Sur 9b1790e8, le chargement reste noir et les premières lettres apparaissent toujours à +122, environ deux secondes après l’entrée. Les images du fondu de +122 à +159 sont identiques. Le test par commandes `python3 tools/test_leene_progress.py --canyon` contrôle les deux saisies de nom, le chargement masqué, la fin du fondu et 180 changements de tampon audio consécutifs pour chacune. Avec ce rythme de touches, le premier affichage se fait à +121 pour Lucca et +122 pour Marle. Le contrôle échoue sur la ROM précédente dès +1.
+
+La ROM Linux de 17 427 984 octets a pour SHA-256 `9b1790e8cf44868d06d580980059e2147a08d1e42d225401e8a85465636d3a90`. B2=96, BD=F0. Fin EWRAM 02038944 (30 396 octets disponibles), fin IWRAM 0300613C (7 620 octets jusqu’à la pile). Tests realgame, audio_clock et sram_roundtrip réussis. Les cinq départs donnent les mêmes durées que 7859c068, soit 54,46 / 57,68 / 36,92 mises à jour/s, p95 de 2 / 1 / 2 VBlank. Les 99 096 contrôles de tuiles OBJ passent. Aucune mesure sur MiSTer.
+
+Le parcours depuis le titre passe par le tunnel, gagne le premier combat et retrouve le terrain avec 61 PV. Le menu principal, les écrans de sauvegarde et la reprise sur la carte du monde passent le test SRAM.
 
 ### Mesures du rendu direct
 

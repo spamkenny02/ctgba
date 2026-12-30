@@ -7,6 +7,7 @@
 #include "field/field_objects.h"
 #include "input/touch.h"
 #include "input/typing.h"
+#include "menu/menu.h"
 #include "data/touch_texts.h"
 #include "video/picture.h"
 #include "video/view.h"
@@ -23,6 +24,12 @@ volatile bool gba_restart_requested;
 const FrameWork *system_frame_work(const FrameWork *work)
 {
     const FrameWork *prev = s_cur_framework;
+    /* MenuTransfersReset starts at brightness zero, but setup reuses
+     * field VRAM long before the first MenuCommit reaches picture_send.
+     * Apply that initial level before setup. Let the menu own its fade. */
+    if (work != NULL && work != prev && work->run == MenuFrameWork) {
+        gba_video_set_brightness(0);
+    }
     s_cur_framework = work;
     return prev;
 }
