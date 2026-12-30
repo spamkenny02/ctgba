@@ -81,8 +81,6 @@ typedef struct MusicTrack {
     u8  env_phase;      /* 0=off, 1=attack, 2=decay, 3=sustain, 4=release */
     u16 tuning;
     u8  atk, dcy, sl, sr;
-    u8  inst_atk, inst_dcy, inst_sl, inst_sr;
-    u8  env_override;
     s16 gain_l;         /* Q8 */
     s16 gain_r;         /* Q8 */
 } MusicTrack;
@@ -192,6 +190,20 @@ static const SoundInstrument *resolve_instrument(u8 inst_id)
         return &sound_instruments[FIXED_INSTRUMENTS + slot];
     }
     return NULL;
+}
+
+/* Seed all four fields as soon as the instrument is selected so that
+ * an individual override before the next note cannot inherit stale fields. */
+static void select_instrument(MusicTrack *t, u8 number)
+{
+    t->instrument = number;
+    const SoundInstrument *inst = resolve_instrument(number);
+    if (!inst) { return; }
+    t->tuning = inst->tuning;
+    t->atk = inst->attack;
+    t->dcy = inst->decay;
+    t->sl = inst->sustain_level;
+    t->sr = inst->sustain_rate;
 }
 
 static void update_track_gains(MusicTrack *t)
@@ -319,17 +331,6 @@ static void key_on_track(MusicTrack *t)
         t->loop_sample = inst->loop;
         t->len_q12     = inst->length << 12;
         t->span_q12    = (inst->loop < inst->length) ? ((inst->length - inst->loop) << 12) : 0u;
-    }
-    t->tuning      = inst->tuning;
-    t->inst_atk    = inst->attack;
-    t->inst_dcy    = inst->decay;
-    t->inst_sl     = inst->sustain_level;
-    t->inst_sr     = inst->sustain_rate;
-    if (!t->env_override) {
-        t->atk = t->inst_atk;
-        t->dcy = t->inst_dcy;
-        t->sl  = t->inst_sl;
-        t->sr  = t->inst_sr;
     }
     t->base_pitch_q8 = compute_base_pitch(t, t->note) << 8;
     u32 pitch = (u32)t->base_pitch_q8 >> 8;
@@ -478,7 +479,7 @@ static void advance_track_events(MusicTrack *t)
                 u8 d = e->value;
                 if (d < SONG_DRUMS) {
                     const SoundDrum *drum = &sound_songs[s_song_id].drums[d];
-                    t->instrument = drum->instrument;
+                    select_instrument(t, drum->instrument);
                     t->note = drum->note;
                     if (drum->placed) {
                         fade_set(&t->pan, drum->pan);
@@ -583,26 +584,18 @@ static void advance_track_events(MusicTrack *t)
             break;
         case EVENT_ATTACK:
             t->atk = e->value & 0x0Fu;
-            t->env_override = 1;
             break;
         case EVENT_DECAY:
             t->dcy = e->value & 0x07u;
-            t->env_override = 1;
             break;
         case EVENT_SUSTAIN_LEVEL:
             t->sl = e->value & 0x07u;
-            t->env_override = 1;
             break;
         case EVENT_SUSTAIN_RATE:
             t->sr = e->value & 0x1Fu;
-            t->env_override = 1;
             break;
         case EVENT_ENVELOPE_RESET:
-            t->env_override = 0;
-            t->atk = t->inst_atk;
-            t->dcy = t->inst_dcy;
-            t->sl  = t->inst_sl;
-            t->sr  = t->inst_sr;
+            select_instrument(t, t->instrument);
             break;
         case EVENT_SLUR_ON:
             t->slur = 1;
@@ -633,8 +626,7 @@ static void advance_track_events(MusicTrack *t)
             t->detune = (s8)e->value;
             break;
         case EVENT_INSTRUMENT:
-            t->instrument = e->value;
-            t->env_override = 0;
+            select_instrument(t, e->value);
             break;
         case EVENT_LENGTH:
             t->fixed_length = e->ticks;
@@ -764,6 +756,7 @@ void gba_music_play(u8 song_id)
         fade_set(&t->pan, 128);
         t->expression = 255u;
         t->octave     = 48u;
+        select_instrument(t, 0);
         update_track_gains(t);
     }
     s_playing = true;

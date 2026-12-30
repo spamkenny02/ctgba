@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+La sélection d'un instrument charge maintenant ses quatre réglages ADSR avant toute commande qui en surcharge un seul. Chaque frappe de percussion prend les réglages de son instrument et la commande de réinitialisation relit l'instrument sélectionné. Cela évite de mélanger un nouveau réglage d'attaque avec les paramètres résiduels d'un autre instrument. Les courbes d'enveloppe GBA restent approximatives. Build et régression mGBA passent. ROM de 17 434 516 octets, header 0x96/checksum 0xF0 et pile libre de 4 928 octets.
+
 Les commandes de roulement sont prises en compte lors de la lecture et de l'anticipation du relâchement. Le roulement maintient la voix entre deux frappes mais redéclenche chaque attaque. Un silence termine le roulement et une voix déjà en relâchement est réarmée à la note suivante. Build et régression mGBA passent. ROM de 17 434 420 octets, header 0x96/checksum 0xF0 et pile libre de 4 864 octets. La régression ne vérifie pas chaque roulement individuellement.
 
 Le fondu de tempo progressait auparavant à chaque pas de 5,25 ms. Il avance désormais une fois par tick musical, après les commandes de piste, comme le volume et la réinjection d'écho. Les fondus partent de la partie entière du niveau courant et conservent le résidu fractionnaire du pilote de référence. Les gains sont recalculés lorsque la valeur entière change. Build et régression mGBA passent. ROM de 17 434 388 octets, header 0x96/checksum 0xF0 et pile libre de 4 896 octets.
