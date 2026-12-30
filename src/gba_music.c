@@ -123,6 +123,7 @@ static s8 s_buf_l[2 * MUSIC_BUF_SAMPLES];
 __attribute__((aligned(4)))
 static s8 s_buf_r[2 * MUSIC_BUF_SAMPLES];
 static u8 s_half;
+static s32 s_quant_error_l, s_quant_error_r;
 
 static void fade_set(IntFade *f, s32 value)
 {
@@ -530,6 +531,7 @@ void gba_music_init(void)
     memset(s_buf_l, 0, sizeof(s_buf_l));
     memset(s_buf_r, 0, sizeof(s_buf_r));
     s_half = 0;
+    s_quant_error_l = s_quant_error_r = 0;
     s_tick_acc = 0;
     s_paused = false;
     s_playing = false;
@@ -580,17 +582,21 @@ void gba_music_pause(bool pause)
     s_paused = pause;
 }
 
-static inline s8 quantize_sample(s32 accumulator)
+static inline s8 quantize_sample(s32 accumulator, s32 *error)
 {
     /* A 16-bit PCM voice at unity gain spans the 8-bit FIFO range.
      * Round around zero to avoid the DC bias of a signed truncating shift. */
+    accumulator += *error;
     s32 x = (accumulator + 128 - (accumulator < 0)) >> 8;
     if (x > 127) {
+        *error = 0;
         return 127;
     }
     if (x < -128) {
+        *error = 0;
         return -128;
     }
+    *error = accumulator - x * 256;
     return (s8)x;
 }
 
@@ -686,6 +692,7 @@ void gba_music_mix_frame(void)
     s8 *out_l = &s_buf_l[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     s8 *out_r = &s_buf_r[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     if (!s_playing || s_paused) {
+        s_quant_error_l = s_quant_error_r = 0;
         memset(out_l, 0, MUSIC_BUF_SAMPLES);
         memset(out_r, 0, MUSIC_BUF_SAMPLES);
         return;
@@ -736,8 +743,8 @@ void gba_music_mix_frame(void)
                 acc_r += sv * 256;
             }
 
-            out_l[offset + n] = quantize_sample(acc_l);
-            out_r[offset + n] = quantize_sample(acc_r);
+            out_l[offset + n] = quantize_sample(acc_l, &s_quant_error_l);
+            out_r[offset + n] = quantize_sample(acc_r, &s_quant_error_r);
         }
         offset += count;
         s_tick_acc -= (s32)(count * 1000u);
