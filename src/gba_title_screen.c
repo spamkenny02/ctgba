@@ -526,7 +526,9 @@ restart_title:
             if (hit) { idle = 0; }
             else if (++idle >= 720) { break; }
         }
-        if (!music_started && (s_title_intro.startup_left <= 44 || s_title_intro.menu)) {
+        /* Prime the FIFO during the last held frame. The first audible
+         * frame then coincides with the start of the title animation. */
+        if (!music_started && (s_title_intro.startup_left <= 1 || s_title_intro.menu)) {
             gba_music_play(TITLE_MUSIC_ID); music_started = true;
         }
         if (!s_title_intro.menu) {

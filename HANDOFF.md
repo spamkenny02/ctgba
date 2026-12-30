@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Une mesure image par image sur démarrage sans touches situe le premier signal à f112 dans mGBA et f155 dans Snes9x. Le titre GBA prépare désormais son premier tampon pendant la dernière image d'attente et le nouveau build produit son premier signal à f155. La régression mGBA passe. Pendant les coupures relevées avant ce changement, les voix 1 et 2 avaient déjà atteint la fin de leur échantillon non bouclé pendant que leurs compteurs de note continuaient. Le pilote GBA ne traite pas les commandes d'écho. La contribution de l'écho au signal SNES reste à isoler.
+
 Sur `a7811ee`, un démarrage sans touches dans mGBA et Snes9x a mesuré le RMS par fenêtres de dix images jusqu'à f900, sans exporter de PCM. Première fenêtre non nulle à f120 côté GBA et f160 côté SNES. Entre f180 et f900, dix fenêtres GBA ont un RMS exactement nul, contre zéro côté SNES. Entre f140 et f250, les deux tampons GBA sont eux-mêmes entièrement nuls aux images multiples de dix. Cela oriente le diagnostic de ces coupures vers la production PCM en amont du DMA. Les fenêtres sont indexées par image de chaque émulateur et les niveaux absolus dépendent du core. Rapport local ignoré `build/tests/audio_rms_comparison.json`, lié au SHA-256 de la ROM GBA testée.
 
 Un saut vers une fin alternative au dernier passage d'une boucle dépile désormais la boucle, comme dans le pilote de référence. La règle commune s'applique à la lecture et à l'anticipation du relâchement. Le build et la régression mGBA passent. ROM de 17 432 540 octets, header 0x96/checksum 0xF0 et pile libre de 5 832 octets. La régression ne couvre pas toutes les fins alternatives.
