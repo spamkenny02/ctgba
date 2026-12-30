@@ -106,3 +106,9 @@ for delay in 0 5 10 15 20; do
     python3 tools/bench_field.py build/ct_gba_realgame --square --delay "$delay"
 done
 ```
+
+### Mesures nocturnes
+
+`python3 tools/bench_field.py build/ct_gba_realgame --series` mesure les trois parcours avec cinq délais de départ. Le rapport cumule les intervalles en VBlank et donne la médiane et le 95e centile au rang supérieur. Le nombre de signatures regroupe le trajet, le défilement et les cartes. Une seule signature par scénario permet ensuite de comparer ces empreintes entre variantes.
+
+Sur 3c933a00, les couples médiane et 95e centile sont 2 et 2 en dialogue, 1 et 2 en marche dans la maison, 2 et 3 à la fête. La cadence globale est respectivement de 29,864, 44,499 et 26,770 mises à jour par seconde. Sur 600 lectures à phase fixe du dialogue, 300 adresses appartiennent au BIOS à 0x01F8, 169 à gba_field_stream_layers et 120 à main. Le registre de retour pointe vers FieldScreenShow lors de l’unique échantillon de memcpy et vers FieldLinesShow pour les deux de memset. L’échantillonnage à phase fixe ne mesure pas les pourcentages de temps CPU et ne garantit pas de voir les interruptions courtes.

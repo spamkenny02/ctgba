@@ -2,8 +2,35 @@
 from bisect import bisect_right
 from collections import Counter
 
-from gba_probe import GbaProbe
+import struct
+import subprocess
+
+from gba_probe import ELF, NM, GbaProbe
 from headless_test import BTN_A
+
+
+def function_at(elf):
+    """Classify only samples inside sized code symbols, excluding gaps."""
+    regions = {}
+    for line in subprocess.check_output([str(NM), "-nS", str(elf)], text=True).splitlines():
+        fields = line.split()
+        if len(fields) == 4 and fields[2] in ("t", "T", "W", "w"):
+            start, size, _, name = fields
+            regions[int(start, 16)] = (int(size, 16), name)
+    starts = sorted(regions)
+
+    def lookup(address):
+        if address < 0x4000:
+            return f"BIOS 0x{address:04x}"
+        index = bisect_right(starts, address) - 1
+        if index >= 0:
+            start = starts[index]
+            size, name = regions[start]
+            if address - start < size:
+                return name
+        return "outside sized code"
+
+    return lookup
 
 
 def main():
@@ -20,7 +47,7 @@ def main():
             "OBJ tiles": slice(probe.VRAM_BASE + 65536, probe.VRAM_BASE + 98304),
             "OAM": slice(3072, 4096),
         }
-        symbols = sorted(probe.addr_to_sym)
+        lookup = function_at(ELF)
         hits, changes = Counter(), Counter()
         g.run(1)
         previous = probe.snapshot()
@@ -30,14 +57,17 @@ def main():
             if probe.read_u16(probe.syms["s_last_place"], raw) != 1:
                 raise RuntimeError("Expected Crono's house")
             pc = int.from_bytes(raw[probe.REG_PC_OFF:probe.REG_PC_OFF + 4], "little")
-            index = bisect_right(symbols, pc) - 1
-            hits[probe.addr_to_sym[symbols[index]] if index >= 0 else "unknown"] += 1
+            name = lookup(pc)
+            if name in ("memcpy", "memset", "__aeabi_memcpy"):
+                lr, = struct.unpack_from("<I", raw, probe.REG_PC_OFF - 4)
+                name += f" (LR in {lookup((lr & ~1) - 2)})"
+            hits[name] += 1
             for name, region in regions.items():
                 changes[name] += raw[region] != previous[region]
             previous = raw
         for name in regions:
             print(f"{name}: {changes[name]}/600 frames changed")
-        print("Nearest preceding PC symbols (phase-biased samples, not CPU time)")
+        print("PC regions (phase-biased samples, not CPU time)")
         for name, count in hits.most_common(10):
             print(f"{count:3d}  {name}")
     finally:

@@ -1,5 +1,6 @@
 """Benchmark uninstrumented GBA ROMs with matching ELF files in mGBA."""
 import argparse
+from collections import Counter
 import hashlib
 import struct
 from pathlib import Path
@@ -59,6 +60,7 @@ def measure(path, walk, square=False, delay=0):
         previous = p.read_u8(addr, raw)
         ticks = 45 if walk else 300
         start = None
+        intervals = []
         count = 0
         checked = 0
         trace = hashlib.sha256()
@@ -82,7 +84,7 @@ def measure(path, walk, square=False, delay=0):
             if start is None:
                 # Synchronize to the first actual step, excluding input latency.
                 if not walk or (last is not None and last != xy):
-                    start = frame
+                    start = previous_frame = frame
                 last = xy
                 continue
             if walk:
@@ -96,6 +98,8 @@ def measure(path, walk, square=False, delay=0):
             rgb.update(g.last_rgb)
             bg.update(before_tick[p.VRAM_BASE + 24 * 2048:p.VRAM_BASE + 65536])
             sprites.update(before_tick[p.VRAM_BASE + 65536:p.VRAM_BASE + 98304])
+            intervals.append(frame - previous_frame)
+            previous_frame = frame
             count += 1
             if count == ticks:
                 break
@@ -109,7 +113,9 @@ def measure(path, walk, square=False, delay=0):
         if "s_sprite_cache" in p.syms:
             assert checked > 0
             print(f"{checked} cached tiles verified")
+        print(f"VBlank intervals: {dict(sorted(Counter(intervals).items()))}")
         g.screenshot(f"bench_{name}_{path.name}.png")
+        return intervals, (trace.hexdigest(), scroll.hexdigest(), bg.hexdigest())
     finally:
         p.close()
 
@@ -119,8 +125,27 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path, help="ROM and ELF path without extension")
     parser.add_argument("--square", action="store_true", help="Walk north at Leene Square only")
     parser.add_argument("--delay", type=int, default=0, help="Extra VBlanks before sampling or walking")
+    parser.add_argument("--series", action="store_true", help="Five starts per scene, 0 to 20 VBlanks apart")
     args = parser.parse_args()
-    if args.square:
+    if args.series:
+        if args.square or args.delay:
+            parser.error("--series covers all scenarios and delays")
+        from statistics import median
+        for scene, walk, square in (("idle", False, False), ("walk", True, False), ("square", True, True)):
+            durations = []
+            paths = set()
+            for delay in range(0, 21, 5):
+                print(f"Delay {delay}", flush=True)
+                samples, path = measure(args.build, walk, square, delay)
+                durations.extend(samples)
+                paths.add(path)
+            total = sum(durations)
+            size = len(durations)
+            p95 = sorted(durations)[(95 * size - 1) // 100]
+            print(f"SUMMARY {scene} {size} ticks / {total} VBlank "
+                  f"{size * 16777216 / 280896 / total:.3f} Hz "
+                  f"median={median(durations)} p95={p95} paths={len(paths)}", flush=True)
+    elif args.square:
         measure(args.build, True, square=True, delay=args.delay)
     else:
         for moving in (False, True):
