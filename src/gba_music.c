@@ -318,6 +318,68 @@ static void step_track_modulation(MusicTrack *t)
     }
 }
 
+/* Share the branch rules between playback and non-mutating lookahead. */
+static void follow_track_flow(const SoundEvent *e, u32 *index, MusicLoop *loops, u8 *depth)
+{
+    switch ((SoundEventKind)e->kind) {
+    case EVENT_LOOP_START:
+        if ((*depth) < TRACK_LOOP_STACK) {
+            loops[(*depth)].start = (*index);
+            loops[(*depth)].passes_left = e->value;
+            loops[(*depth)].pass = 1;
+            (*depth)++;
+        }
+        break;
+    case EVENT_LOOP_END:
+        if ((*depth) > 0u) {
+            MusicLoop *lp = &loops[(*depth) - 1u];
+            lp->pass++;
+            if (lp->passes_left == 0u) {
+                (*index) = lp->start;
+            } else if (--lp->passes_left > 0u) {
+                (*index) = lp->start;
+            } else {
+                (*depth)--;
+            }
+        }
+        break;
+    case EVENT_JUMP_ON_PASS:
+        if ((*depth) > 0u && loops[(*depth) - 1u].pass == e->value) {
+            (*index) = e->target;
+        }
+        break;
+    case EVENT_JUMP:
+        (*index) = e->target;
+        break;
+    default: break;
+    }
+}
+
+static bool holds_next_note(const MusicTrack *t)
+{
+    u32 index = t->event_idx;
+    u8 depth = t->loop_depth;
+    MusicLoop loops[TRACK_LOOP_STACK];
+    memcpy(loops, t->loops, sizeof(loops));
+    bool slur = t->slur != 0;
+    for (unsigned guard = 0; guard < 64 && index != NO_TRACK; guard++) {
+        const SoundEvent *e = &sound_events[index++];
+        switch ((SoundEventKind)e->kind) {
+        case EVENT_TIE: return true;
+        case EVENT_NOTE: return slur;
+        case EVENT_REST:
+        case EVENT_END:
+        case EVENT_INSTRUMENT: return false;
+        case EVENT_SLUR_ON:
+        case EVENT_SLUR_OFF:
+        case EVENT_ROLL_ON:
+        case EVENT_ROLL_OFF: slur = false; break;
+        default: follow_track_flow(e, &index, loops, &depth); break;
+        }
+    }
+    return false;
+}
+
 /* Keep the event interpreter in ROM. Inlining it into the IWRAM mixer costs
  * over 1 KiB of stack headroom without helping the hot sample loop. */
 __attribute__((noinline))
@@ -331,6 +393,10 @@ static void advance_track(MusicTrack *t)
     if (t->ticks_left > 0u) {
         t->ticks_left--;
         if (t->ticks_left > 0u) {
+            if (t->ticks_left == 2u && t->env_phase &&
+                t->env_phase != 4u && !holds_next_note(t)) {
+                t->env_phase = 4;
+            }
             return;
         }
     }
@@ -496,33 +562,10 @@ static void advance_track(MusicTrack *t)
             }
             break;
         case EVENT_LOOP_START:
-            if (t->loop_depth < TRACK_LOOP_STACK) {
-                t->loops[t->loop_depth].start = t->event_idx;
-                t->loops[t->loop_depth].passes_left = e->value;
-                t->loops[t->loop_depth].pass = 1;
-                t->loop_depth++;
-            }
-            break;
         case EVENT_LOOP_END:
-            if (t->loop_depth > 0u) {
-                MusicLoop *lp = &t->loops[t->loop_depth - 1u];
-                lp->pass++;
-                if (lp->passes_left == 0u) {
-                    t->event_idx = lp->start;
-                } else if (--lp->passes_left > 0u) {
-                    t->event_idx = lp->start;
-                } else {
-                    t->loop_depth--;
-                }
-            }
-            break;
         case EVENT_JUMP_ON_PASS:
-            if (t->loop_depth > 0u && t->loops[t->loop_depth - 1u].pass == e->value) {
-                t->event_idx = e->target;
-            }
-            break;
         case EVENT_JUMP:
-            t->event_idx = e->target;
+            follow_track_flow(e, &t->event_idx, t->loops, &t->loop_depth);
             break;
         default:
             break;
