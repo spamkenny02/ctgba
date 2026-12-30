@@ -94,6 +94,7 @@ def main() -> None:
 
         # 2. A skips the intro to the menu; a separate press accepts New Game.
         gba.tap(8, hold=6, wait=20)
+        assert probe.read_u8(probe.syms["s_title_intro"] + 122), "Intro skip did not open the menu promptly"
         gba.screenshot(str(OUT / "reg_01b_title_menu.png"))
         assert probe.read_u32(probe.syms["s_cur_framework"]) == 0, "Skip unexpectedly entered gameplay"
         gba.tap(8, hold=6, wait=20)

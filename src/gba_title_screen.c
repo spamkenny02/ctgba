@@ -1,6 +1,6 @@
-/* GBA title: native title scripts/art from the user's cartridge, with an
- * affine BG2 plane and independent OBJ columns for the Mode 2 word.
- * Fit the complete 256x224 scene at 5/7 scale without changing its aspect. */
+/* Native title scripts/art, sampled on one centred 5/7 pixel grid.
+ * BG2 turns the pendulum; regular OBJ carry the original sprite lists and
+ * Mode 2 word. The immutable samples stay in ROM until needed in VRAM. */
 #include "gba_platform.h"
 #include "gba_ui.h"
 #include "data/scene_title_tables.h"
@@ -12,11 +12,15 @@
 extern void gba_music_play(u8 song_id);
 extern void gba_music_mix_frame(void);
 
-enum { TITLE_TASKS = 16, WORD_COLUMNS = 24, WORD_FIRST_TILE = 316,
-       WORD_PHASES = 7, WORD_PHASE_TILES = WORD_COLUMNS * 4,
-       TITLE_OBJ_TILES = WORD_FIRST_TILE + WORD_PHASES * WORD_PHASE_TILES,
-       VIEW_SCALE = 358 }; /* inverse 5/7, in 8.8 */
+enum { TITLE_TASKS = 16, TITLE_REGIONS = 12, WORD_COLUMNS = 33,
+       WORD_FIRST_TILE = 316, TITLE_SAMPLE_PHASES = 49,
+       TITLE_OBJ_TILES = WORD_FIRST_TILE + WORD_COLUMNS * 4 };
 _Static_assert(TITLE_OBJ_TILES <= 1024, "Title OBJ art exceeds GBA VRAM");
+
+typedef struct TitleDraw {
+    s16 x, y;
+    u8 region;
+} TitleDraw;
 
 /* Only the native title's first 32 wave columns are published to the PPU.
  * Art stays in ROM/VRAM; no desktop-sized title buffers are allocated. */
@@ -31,31 +35,28 @@ typedef struct TitleIntro {
     u8 fade_kind, fade_first, fade_count;
     bool flat, word, leaving, menu;
     u8 object_count;
+    u8 region_phase[TITLE_REGIONS];
+    u16 word_phase[WORD_COLUMNS];
+    s8 wave_last;
+    s16 shown_fade_level;
+    u8 shown_fade_kind;
+    s16 shown_scroll;
+    u8 pending_count, shown_count;
+    bool skipping;
+    TitleDraw pending[TITLE_REGIONS], shown[TITLE_REGIONS];
 } TitleIntro;
 static TitleIntro s_title_intro;
 
-/* Composite the original lists into larger hardware sprites to avoid seams
- * between the C's 44 small parts when shrinking the whole composition. */
+/* The offline sampler composites native lists before reducing them, so the
+ * C, letters and copyright all meet the same output pixel boundaries. */
 typedef struct TitleRegion {
     s8 left, top;
     u16 tile;
     u8 width, height, palette, list;
     u16 shape, size;
 } TitleRegion;
-static const TitleRegion regions[] = {
-    {-32,-32,  0,64,64,0,TITLE_UPPER_HALF,ATTR0_SQUARE,ATTR1_SIZE_64},
-    {-32,-32, 64,64,32,0,TITLE_LOWER_HALF,ATTR0_WIDE,  ATTR1_SIZE_64},
-    {-32,-32, 96,64,64,3,TITLE_LINE,      ATTR0_SQUARE,ATTR1_SIZE_64},
-    {-32,-32,160,64,32,4,TITLE_FOOT,      ATTR0_WIDE,  ATTR1_SIZE_64},
-    {-32,-32,192,32, 8,4,TITLE_FOOT_REST, ATTR0_WIDE,  ATTR1_SIZE_16},
-    {  0,  0,196,64,32,5,TITLE_LATE_LINE, ATTR0_WIDE,  ATTR1_SIZE_64},
-    { 64,  0,228,64,32,5,TITLE_LATE_LINE, ATTR0_WIDE,  ATTR1_SIZE_64},
-    {-32,-32,260,16,32,0,TITLE_GROUP+0,   ATTR0_TALL,  ATTR1_SIZE_32},
-    {-31,-32,268,16,32,1,TITLE_GROUP+1,   ATTR0_TALL,  ATTR1_SIZE_32},
-    {-32,-32,276,32,32,1,TITLE_GROUP+2,   ATTR0_SQUARE,ATTR1_SIZE_32},
-    {-31,-32,292,16,32,1,TITLE_GROUP+3,   ATTR0_TALL,  ATTR1_SIZE_32},
-    {-32,-32,300,32,32,1,TITLE_GROUP+4,   ATTR0_SQUARE,ATTR1_SIZE_32}
-};
+#include "title_sampled.h"
+_Static_assert(sizeof regions / sizeof regions[0] == TITLE_REGIONS, "Title region cache mismatch");
 
 static void zero_vram(void *destination, unsigned bytes)
 {
@@ -68,73 +69,10 @@ static void hide_oam(void)
     for (unsigned i = 0; i < 128; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
 }
 
-static void obj_dot(unsigned tile, unsigned width, unsigned x, unsigned y, u8 dot)
-{
-    if (!dot) { return; }
-    unsigned cell = tile + (y / 8) * (width / 8) + x / 8;
-    volatile u16 *to = (volatile u16 *)&tile_mem[4][cell];
-    unsigned at = (y & 7) * 2 + ((x & 7) / 4), shift = (x & 3) * 4;
-    to[at] = (u16)((to[at] & ~(15u << shift)) | ((u16)dot << shift));
-}
-
 static u8 tile_dot(const u8 *tiles, unsigned tile, unsigned x, unsigned y)
 {
     u8 packed = tiles[tile * 32 + y * 4 + x / 2];
     return (u8)((packed >> ((x & 1) * 4)) & 15);
-}
-
-static void build_obj_art(void)
-{
-    zero_vram(&tile_mem[4][0], TITLE_OBJ_TILES * 32);
-    for (unsigned r = 0; r < sizeof regions / sizeof regions[0]; r++) {
-        const TitleRegion *region = &regions[r];
-        ScenePartList list = scene_part_list(title_parts, title_parts_starts, region->list);
-        for (unsigned i = 0; i < list.count; i++) {
-            const ScenePart *part = &list.parts[i];
-            unsigned side = part->large ? 16 : 8;
-            for (unsigned y = 0; y < side; y++) {
-                for (unsigned x = 0; x < side; x++) {
-                    int dx = part->x - region->left + (int)x;
-                    int dy = part->y - region->top + (int)y;
-                    if (dx < 0 || dy < 0 || dx >= region->width || dy >= region->height) { continue; }
-                    unsigned sx = part->hflip ? side - 1 - x : x;
-                    unsigned sy = part->vflip ? side - 1 - y : y;
-                    unsigned tile = part->tile + (sy / 8) * 16 + sx / 8;
-                    if ((tile + 1) * 32 > TITLE_LOGO_TILES_BYTES) { continue; }
-                    obj_dot(region->tile, region->width, (unsigned)dx, (unsigned)dy,
-                            tile_dot(title_logo_tiles_4bpp, tile, sx & 7, sy & 7));
-                }
-            }
-        }
-    }
-    /* A shrunk 8px affine OBJ always samples only five pixels, leaving
-     * cracks when adjacent centres are six pixels apart. Pre-sample the
-     * seven horizontal phases into VRAM, then use 1:1 horizontal OBJ
-     * mapping. Each column covers exactly five or six consecutive pixels.
-     * All nonempty TRIGGER cells use BG palette 2 (OBJ bank 10). */
-    for (unsigned phase = 0; phase < WORD_PHASES; phase++) {
-        for (unsigned col = 0; col < WORD_COLUMNS; col++) {
-            unsigned left = (phase + col * 40 + 3) / 7;
-            unsigned right = (phase + (col + 1) * 40 + 3) / 7;
-            u8 samples[8];
-            for (unsigned x = 0; x < right - left; x++) {
-                samples[x] = (u8)(((left + x) * 14 + 7 - phase * 2) / 10 - col * 8);
-            }
-            for (unsigned y = 0; y < 32; y++) {
-                u16 cell = title_word_map[(y / 8) * 32 + col];
-                unsigned sy = cell & (1u << 11) ? 7 - (y & 7) : y & 7;
-                u32 packed = 0;
-                for (unsigned x = 0; x < right - left; x++) {
-                    unsigned sx = cell & (1u << 10) ? 7 - samples[x] : samples[x];
-                    packed |= (u32)tile_dot(title_picture_tiles_4bpp, cell & 1023, sx, sy) << (x * 4);
-                }
-                unsigned tile = WORD_FIRST_TILE + phase * WORD_PHASE_TILES + col * 4 + y / 8;
-                volatile u16 *to = (volatile u16 *)&tile_mem[4][tile];
-                to[(y & 7) * 2] = (u16)packed;
-                to[(y & 7) * 2 + 1] = (u16)(packed >> 16);
-            }
-        }
-    }
 }
 
 static void build_pendulum(void)
@@ -208,6 +146,14 @@ static bool has_task(u8 task)
 
 static void run_routine(u8 task);
 
+static void queue_region(unsigned region, int x, int y)
+{
+    TitleIntro *t = &s_title_intro;
+    if (!t->skipping && t->pending_count < TITLE_REGIONS) {
+        t->pending[t->pending_count++] = (TitleDraw){(s16)x,(s16)y,(u8)region};
+    }
+}
+
 static void run_script(void)
 {
     TitleIntro *t = &s_title_intro;
@@ -242,6 +188,8 @@ static void run_routine(u8 task)
     switch (task) {
     case RUN_OBJECT_A: run_script(); break;
     case RUN_TITLE_SWING: {
+        /* A menu skip discards motion samples; the final pendulum is flat. */
+        if (t->skipping) { break; }
         t->swing += 7;
         /* Original SNES arithmetic: the absolute sine table product loses
          * its low byte before the two shifts, then regains its sign. */
@@ -270,22 +218,39 @@ static void run_routine(u8 task)
         for (unsigned i = 0; i < 5; i++) {
             int x = t->group_x[i] + title_group_speeds[i];
             t->group_x[i] = (s16)(x < goals[i] ? x : goals[i]);
+            queue_region(7+i,t->group_x[i]>>4,82);
         }
         break;
     }
     case RUN_TITLE_DRAW_LATE_LINE:
+        queue_region(5,144,176); queue_region(6,144,176);
         if (t->late_frames > 0) { t->late_frames--; }
         if (!t->late_frames) { remove_task(task); }
         break;
+    case RUN_TITLE_DRAW_EMBLEM:
+        queue_region(0,t->emblem_x,t->emblem_y);
+        queue_region(1,t->emblem_x,t->emblem_y+64);
+        break;
+    case RUN_TITLE_DRAW_LINE: queue_region(2,58,100); break;
+    case RUN_TITLE_DRAW_FOOT:
+        queue_region(3,120,208); queue_region(4,184,208);
+        break;
     case RUN_TITLE_WAVES: {
+        /* The menu uses the calm final word, not these discarded samples. */
+        if (t->skipping) { break; }
+        t->wave_last = t->waves[31];
         memmove(&t->waves[1], &t->waves[0], sizeof t->waves - 1);
-        s16 wave = sine(t->frame << 4);
+        /* SNES increments frame_count before its tasks. Its multiply leaks
+         * bit 7 of the preceding long division's scratch byte into the
+         * result: the first part of the zoom has an extra unit of height. */
+        s16 wave = sine((t->frame + 1) << 4);
         int height = (wave < 0 ? -wave : wave) * t->words[6] >> 8;
+        if (has_task(RUN_TITLE_SWING) && (65536u / (u16)t->words[0] & 128u)) { height++; }
         t->waves[0] = (s8)(-74 + (wave < 0 ? -height : height));
         break;
     }
     case RUN_TITLE_CALM_WAVES:
-        if (!(t->frame & 31) && --t->words[6] == 0) { remove_task(task); }
+        if (!((t->frame + 1) & 31) && --t->words[6] == 0) { remove_task(task); }
         break;
     case RUN_TITLE_SHOW_WAVES: t->word = true; break;
     case RUN_TITLE_COLOURS_TWO:
@@ -310,50 +275,67 @@ static void run_routine(u8 task)
 
 static void step_intro(void)
 {
+    /* The SNES blank sends colours before this frame's colour task runs. */
+    s_title_intro.shown_fade_level = s_title_intro.fade_level;
+    s_title_intro.shown_fade_kind = s_title_intro.fade_kind;
+    s_title_intro.shown_scroll = s_title_intro.words[1];
+    if (!s_title_intro.skipping) {
+        s_title_intro.shown_count = s_title_intro.pending_count;
+        memcpy(s_title_intro.shown,s_title_intro.pending,
+               s_title_intro.pending_count * sizeof(TitleDraw));
+    }
+    s_title_intro.pending_count = 0;
     u8 tasks[TITLE_TASKS];
     memcpy(tasks, s_title_intro.tasks, sizeof tasks);
     for (unsigned i = 0; i < TITLE_TASKS; i++) { run_routine(tasks[i]); }
     s_title_intro.frame++;
 }
 
-/* Title coordinates stay below 8192 in magnitude. This exact reciprocal
- * division avoids four Thumb software divides per sprite on ARM7TDMI. */
-static int divide_14(int value)
+/* Exact shared 5/7 pixel grid; each source position repeats after 7 dots. */
+static int divide_7(int value)
 {
     unsigned magnitude = value < 0 ? (unsigned)-value : (unsigned)value;
-    unsigned quotient = magnitude * 4682u >> 16;
-    if (quotient * 14u > magnitude) { quotient--; }
-    return value < 0 ? -(int)quotient : (int)quotient;
+    unsigned quotient = magnitude * 9363u >> 16;
+    if (quotient * 7u > magnitude) { quotient--; }
+    return value < 0 ? -(int)(quotient + (quotient * 7u != magnitude)) : (int)quotient;
 }
 
-static void draw_sprite(unsigned *index, unsigned tile, unsigned palette, u16 shape,
-                        u16 size, unsigned width, unsigned height, int left, int top)
+static unsigned sample_place(int x, int y, int *left, int *top)
 {
-    /* x'=(5*x+200)/7, y'=5*y/7. Centre the affine bounding box rather
-     * than rounding every 8-pixel part of a larger sprite independently. */
-    int cx = divide_14((left * 2 + (int)width) * 5 + 400);
-    int cy = divide_14((top * 2 + (int)height) * 5);
-    int hx = divide_14((int)width * 5), hy = divide_14((int)height * 5);
-    if (cx + hx < 28 || cx - hx >= 212 || cy + hy < 0 || cy - hy >= 160 || *index >= 128) { return; }
-    OBJ_ATTR *obj = &oam_mem[(*index)++];
-    obj->attr0 = (u16)(((cy - (int)height / 2) & 255) | ATTR0_AFF | shape);
-    obj->attr1 = (u16)(((cx - (int)width / 2) & 511) | size);
-    obj->attr2 = (u16)(tile | ATTR2_PALBANK(palette));
+    static const u8 xs[7] = {29,29,30,31,31,32,33};
+    static const u8 ys[7] = {0,1,1,2,3,4,4};
+    int qx = divide_7(x), qy = divide_7(y);
+    unsigned px = x - qx * 7, py = y - qy * 7;
+    *left = qx * 5 + xs[px]; *top = qy * 5 + ys[py];
+    return py * 7 + px;
 }
 
 static void draw_region(unsigned *index, unsigned region, int x, int y)
 {
+    TitleIntro *t = &s_title_intro;
     const TitleRegion *r = &regions[region];
-    draw_sprite(index,r->tile,r->palette,r->shape,r->size,r->width,r->height,x+r->left,y+r->top);
+    int left, top;
+    unsigned phase = sample_place(x+r->left,y+r->top,&left,&top);
+    if (left >= 211 || left+(int)r->width < 29 || top >= 160 || top+(int)r->height < 0 || *index >= 128) { return; }
+    if (t->region_phase[region] != phase) {
+        unsigned bytes = r->width * r->height / 2;
+        memcpy32(&tile_mem[4][r->tile],gba_title_samples+title_sample_offsets[region]+phase*bytes,bytes/4);
+        t->region_phase[region] = phase;
+    }
+    OBJ_ATTR *obj = &oam_mem[(*index)++];
+    obj->attr0 = (u16)((top & 255) | r->shape);
+    obj->attr1 = (u16)((left & 511) | r->size);
+    obj->attr2 = (u16)(r->tile | ATTR2_PALBANK(r->palette));
 }
 
 static void show_pendulum(void)
 {
     TitleIntro *t = &s_title_intro;
     if (t->flat) {
-        REG_BG2PA = VIEW_SCALE; REG_BG2PB = 0;
-        REG_BG2PC = 0; REG_BG2PD = VIEW_SCALE;
-        REG_BG2X = -136 * 256; REG_BG2Y = 64 * 256;
+        REG_BG2CNT = BG_CBB(0)|BG_SBB(26)|BG_AFF_32x32|BG_PRIO(2);
+        REG_BG2PA = 256; REG_BG2PB = 0;
+        REG_BG2PC = 0; REG_BG2PD = 256;
+        REG_BG2X = 0; REG_BG2Y = 0;
     } else {
         s32 size = t->words[0];
         s32 along = (sine(t->angle + 256) * size >> 8) + 1;
@@ -381,45 +363,54 @@ static void render_intro(bool has_save, u8 cursor)
     for (unsigned c = t->fade_first; c < t->fade_first + t->fade_count; c++) {
         u16 colour = title_logo_pal_bgr15[c];
         unsigned red = colour & 31, green = colour >> 5 & 31, blue = colour >> 10 & 31;
-        if (t->fade_kind == 1) {
-            red += (31 - red) * t->fade_level >> 8;
-            green += (31 - green) * t->fade_level >> 8;
-        } else if (t->fade_kind == 2) {
-            red = red * t->fade_level >> 8; green = green * t->fade_level >> 8;
-            blue = blue * t->fade_level >> 8;
+        if (t->shown_fade_kind == 1) {
+            red += (31 - red) * t->shown_fade_level >> 8;
+            green += (31 - green) * t->shown_fade_level >> 8;
+            /* Original FieldLightenRedGreen loses blue (FD:EA5C). */
+            blue = 0;
+        } else if (t->shown_fade_kind == 2) {
+            red = red * t->shown_fade_level >> 8; green = green * t->shown_fade_level >> 8;
+            blue = blue * t->shown_fade_level >> 8;
         }
         pal_obj_mem[c] = (u16)(red | green << 5 | blue << 10);
     }
-    if (has_task(RUN_TITLE_DRAW_EMBLEM)) {
-        draw_region(&index,0,t->emblem_x,t->emblem_y);
-        draw_region(&index,1,t->emblem_x,t->emblem_y+64);
-    }
-    if (has_task(RUN_TITLE_DRAW_LINE)) { draw_region(&index,2,58,100); }
-    if (has_task(RUN_TITLE_SLIDE_GROUPS)) {
-        for (unsigned g = 0; g < 5; g++) { draw_region(&index,7+g,t->group_x[g]>>4,82); }
-    }
+    /* Native Mode 2 BG1 is ahead of the title's priority-zero OBJ. */
     if (t->word) {
-        int base = 200 - t->words[1] * 5;
-        unsigned phase = (unsigned)base % WORD_PHASES;
+        const u16 *samples = (const u16 *)(gba_title_samples + TITLE_WORD_INDEX_OFFSET);
         for (unsigned col = 0; col < WORD_COLUMNS; col++) {
-            int x = (int)col * 8 - t->words[1];
-            int column = x / 8 - 1;
-            if (column < 0) { column = 0; }
-            if (column > 31) { column = 31; }
-            int left = (base + (int)col * 40 + 3) / 7;
-            if (left >= 212 || left + 6 < 29) { continue; }
-            int cy = divide_14((-t->waves[column] * 2 + 32) * 5);
+            /* Mode 2 offset columns include BG1's fine horizontal scroll;
+             * the partial column at x=254/255 also needs its own OBJ. */
+            int x = (int)col * 8 - (t->shown_scroll & 7);
+            int source = x + t->shown_scroll;
+            if (source < -7 || source >= 192) { continue; }
+            unsigned column = col ? col - 1 : 0;
+            int left, top;
+            /* The SNES blank task publishes the preceding wave row. The
+             * regular BG's visible scanlines start at 1, hence -1 here. */
+            int wave = column < 31 ? t->waves[column+1] : t->wave_last;
+            unsigned phase = sample_place(x,-wave-1,&left,&top);
+            if (left >= 211 || left + 6 < 29) { continue; }
+            unsigned key = (((unsigned)source & 255) / 8) * TITLE_SAMPLE_PHASES + phase;
+            unsigned sample = samples[key];
+            if (!sample) { continue; }
+            unsigned tile = WORD_FIRST_TILE + col*4;
+            if (t->word_phase[col] != key) {
+                memcpy32(&tile_mem[4][tile],gba_title_samples+TITLE_WORD_SAMPLES_OFFSET+sample*128,32);
+                t->word_phase[col] = (u16)key;
+            }
             OBJ_ATTR *obj = &oam_mem[index++];
-            obj->attr0 = (u16)(((cy - 16) & 255) | ATTR0_AFF | ATTR0_TALL);
-            obj->attr1 = (u16)((left & 511) | ATTR1_SIZE_16 | ATTR1_AFF_ID(1));
-            obj->attr2 = (u16)((WORD_FIRST_TILE + phase * WORD_PHASE_TILES + col * 4) | ATTR2_PALBANK(10));
+            obj->attr0 = (u16)((top & 255) | ATTR0_TALL);
+            obj->attr1 = (u16)((left & 511) | ATTR1_SIZE_16);
+            obj->attr2 = (u16)(tile | ATTR2_PALBANK(10));
         }
     }
-    if (has_task(RUN_TITLE_DRAW_LATE_LINE)) {
-        draw_region(&index,5,144,176); draw_region(&index,6,144,176);
-    }
-    if (has_task(RUN_TITLE_DRAW_FOOT) && !t->menu) {
-        draw_region(&index,3,120,208); draw_region(&index,4,184,208);
+    /* Publish the preceding frame's native draw list. Recording inside the
+     * tasks preserves both their OAM order and their point-in-frame state:
+     * the emblem task runs before its motion task, groups move before draw. */
+    for (unsigned i = 0; i < t->shown_count; i++) {
+        const TitleDraw *draw = &t->shown[i];
+        if (t->menu && (draw->region == 3 || draw->region == 4)) { continue; }
+        draw_region(&index,draw->region,draw->x,draw->y);
     }
     /* Setup hides all 128 entries. Only sprites published by the preceding
      * frame can need hiding now; affine matrix slots live in attr3. */
@@ -432,9 +423,27 @@ static void finish_intro(void)
 {
     /* Skip the native script to its final picture, without fast-forwarding
      * the music or substituting an arbitrary animation tick. */
+    /* Skipped frames need their script state, not hundreds of sprite lists. */
+    s_title_intro.skipping = true;
     while (!has_task(RUN_TITLE_DRAW_FOOT)) { step_intro(); }
+    s_title_intro.skipping = false;
+    s_title_intro.pending_count = 0;
+    for (unsigned i = 0; i < TITLE_TASKS; i++) {
+        u8 task = s_title_intro.tasks[i];
+        if (task == RUN_TITLE_DRAW_EMBLEM || task == RUN_TITLE_DRAW_LINE ||
+            task == RUN_TITLE_SLIDE_GROUPS || task == RUN_TITLE_DRAW_FOOT) { run_routine(task); }
+    }
+    s_title_intro.shown_count = s_title_intro.pending_count;
+    memcpy(s_title_intro.shown,s_title_intro.pending,
+           s_title_intro.pending_count * sizeof(TitleDraw));
+    s_title_intro.shown_scroll = s_title_intro.words[1];
     s_title_intro.fade_kind = 0;
+    s_title_intro.shown_fade_kind = 0;
+    memcpy32(pal_obj_mem,title_logo_pal_bgr15,64);
+    pal_obj_mem[113] = 0x7FFF;
     s_title_intro.menu = true;
+    memset(s_title_intro.waves,-74,sizeof s_title_intro.waves);
+    s_title_intro.wave_last = -74;
     gba_video_set_brightness(15);
 }
 
@@ -444,15 +453,13 @@ static void set_up_title(void)
      * assembling VRAM so a cold boot never flashes white. */
     hide_oam(); REG_DISPCNT = 0;
     pal_bg_mem[0] = 0;
-    gba_ui_init(); build_obj_art(); build_pendulum();
-    obj_aff_mem[0].pa = VIEW_SCALE; obj_aff_mem[0].pb = 0;
-    obj_aff_mem[0].pc = 0; obj_aff_mem[0].pd = VIEW_SCALE;
-    obj_aff_mem[1].pa = 256; obj_aff_mem[1].pb = 0;
-    obj_aff_mem[1].pc = 0; obj_aff_mem[1].pd = VIEW_SCALE;
+    gba_ui_init(); zero_vram(&tile_mem[4][0], TITLE_OBJ_TILES * 32); build_pendulum();
+    memcpy32(&tile_mem[0][0],gba_title_samples+TITLE_FLAT_TILES_OFFSET,TITLE_FLAT_TILES_BYTES/4);
+    memcpy32(se_mem[26],gba_title_samples+TITLE_FLAT_MAP_OFFSET,256);
     REG_BG0CNT = BG_CBB(2)|BG_SBB(22)|BG_4BPP|BG_REG_32x32|BG_PRIO(0);
     REG_BG2CNT = BG_CBB(1)|BG_SBB(24)|BG_AFF_64x64|BG_PRIO(2);
     gba_video_set_scroll(0,0,0);
-    REG_WIN0H = (29u << 8)|212u; REG_WIN0V = 160u;
+    REG_WIN0H = (29u << 8)|211u; REG_WIN0V = 160u;
     REG_WININ = WIN_BG0|WIN_BG2|WIN_OBJ|WIN_BLD;
     REG_WINOUT = WIN_BG0|WIN_BLD;
     REG_BLDCNT = BLD_BLACK|BLD_ALL;
@@ -470,9 +477,11 @@ static void set_up_title(void)
     for (unsigned i = 0; i < 5; i++) { t->group_x[i] = 0x5A0; }
     t->at = scene_script_starts[SCRIPT_TITLE]; run_script();
     /* Separate boot/loading hold from the native script's animation clock. */
-    /* Boot and artwork assembly take ~66 hardware frames on ARM7TDMI. Together
-     * with this hold, the first animated frame matches SNES boot f154. */
-    t->startup_left = 88;
+    /* Boot and artwork assembly take ~32 hardware frames on ARM7TDMI. Together
+     * with this hold, the first animated frame matches SNES boot f155. */
+    t->startup_left = 122;
+    memset(t->region_phase,255,sizeof t->region_phase);
+    memset(t->word_phase,255,sizeof t->word_phase);
     gba_video_set_brightness(0);
     REG_DISPCNT = DCNT_MODE1|DCNT_BG0|DCNT_BG2|DCNT_OBJ|DCNT_OBJ_1D|DCNT_WIN0;
 }

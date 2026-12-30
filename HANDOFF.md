@@ -25,22 +25,26 @@ $env:PYTHONIOENCODING='utf-8'
 python tools/test_realgame.py
 ```
 
+Le build principal génère aussi automatiquement l'atlas du titre avec `tools/build_title_samples.py` : la ROM utilisateur vérifiée reste nécessaire, même si les anciennes sources `title_assets.c` / `title_logo.c` existent. Le binaire et le header de l'atlas sont sous `build/title_sampled/`, ignorés par Git.
+
 ---
 
 ## 2. État exact vérifié (`build/ct_gba_realgame.gba`)
 - **Toutes les `7 / 7` bibliothèques `native/ct` linkées (`413` objets, 0 stub de gameplay)** :
   `libct_field.a` (`83`), `libct_battle.a` (`54`), `libct_btlgfx.a` (`92`), `libct_menu.a` (`55`), `libct_world.a` (`60`), `libct_scene.a` (`33`, compacté via `src/gba_scene_compact.c`), `libct_data.a` (`36`), `text_*.o` (`6`), `sys_obj` (`3`).
-- **Pack de données zéro-copie (`ct_gamedata.bin`)** : `31 / 31` modules, `32 / 32` `data_bind_*()`, `420` sections alignées 4 octets (`13,66 MB`). `side_set_of_place` pointé sur `s_no_sides[512]` (`0xFF`, `PLACE_HAS_NO_SIDES`).
-- **Taille & validité** : `16 785 500 B` (`16,01 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
+- **Pack de données zéro-copie (`ct_gamedata.bin`)** : `31 / 31` modules, `32 / 32` `data_bind_*()`, `420` sections alignées 4 octets (`13,66 MB`). `side_set_of_place` pointé sur 512 sentinelles 16 bits `0xFFFF` (`PLACE_HAS_NO_SIDES`).
+- **Taille & validité** : `17 431 316 B` (`16,62 MB / 32,00 MB`), `0xB2 = 0x96`, `0xBD = 0xF0`, **0 warning / 0 erreur**.
 - **Budget RAM GBA (vérifié automatiquement par `tools/test_realgame.py` via `arm-none-eabi-nm`)** :
-  - `EWRAM` : `0x02000000..0x0203F74C` (**`2 228 B` libres** sous `0x02040000`).
-  - `IWRAM` : `__data_end__ = 0x03006AE8` (**`5 144 B` de pile libre** sous `__sp_usr = 0x03007F00`).
-- **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (`Title RMS ~303`, `FieldRunPlace RMS ~3677`, avancement dialogue via `A`).
+  - `EWRAM` : `0x02000000..0x0203D524` (**`10 972 B` libres** sous `0x02040000`).
+  - `IWRAM` : `__data_end__ = 0x030067E0` (**`5 920 B` de pile libre** sous `__sp_usr = 0x03007F00`).
+- **Suite de régression `tools/test_realgame.py`** : **`[ALL PASS]`** (Title, passage au menu après A, entrée réelle dans `FieldFrameWork`, maison hash `36481210f3`, dialogue A hash `443818a262`).
 - **Instrumentation non invasive (`tools/gba_probe.py`)** : lit directement `VRAM=0x001000`, `IWRAM=0x019000`, `EWRAM=0x021000`, `SP=0x54`, `PC=0x5C` dans le savestate `mgba_libretro.dll` (**0 surcoût ROM/EWRAM**).
 
 ---
 
 ## 3. Ce qui a été validé en live dans mGBA headless
+
+Tableau historique ; les validations et limites les plus récentes se trouvent au début de la section 5.
 
 | Moteur | État | Détails clés |
 |---|---|---|
@@ -79,6 +83,22 @@ python tools/test_realgame.py
 ---
 
 ## 5. Feuille de route pour le prochain LLM
+
+### Titre sans rotation identique en RGB5, après cc694f4
+
+La composition SNES est maintenant échantillonnée sur une seule grille exacte : x'=(5*x+200)/7, y'=5*y/7, avec les centres des pixels de sortie. L'ancienne comparaison arrondissait la largeur à 183 puis plaçait l'image à x=28, introduisant environ un demi-pixel de décalage. Le test et le rendu utilisent maintenant la même transformation géométrique explicite ; les anciens scores de silhouette ne se comparent donc pas directement aux nouveaux.
+
+`tools/build_title_samples.py` lit la ROM utilisateur vérifiée avec le convertisseur amont, sans le modifier. Il compose les listes natives puis prépare 49 phases par région et par colonne, avec déduplication des échantillons du mot. `src/gba_title_samples.S` lie l'atlas généré de 641 728 octets sous build/title_sampled. Les OBJ sont à l'échelle 1:1, leurs tuiles échantillonnées étant copiées de ROM vers VRAM quand leur phase change. Les 33 colonnes couvrent aussi le fragment à x=254/255 ; les frontières Mode 2 suivent le scroll horizontal fin de BG1. Le pendule immobile utilise 40 tuiles 8bpp pré-échantillonnées (CBB0, SBB26), avec le décalage vertical +1 des scanlines SNES. Le pendule en rotation garde le renderer affine précédent (CBB1, SBB24).
+
+Publication native : la liste de dessin est enregistrée pendant les tâches et affichée à la frame suivante. Le C est dessiné avant sa tâche de mouvement ; les lettres sont déplacées avant d'être dessinées. L'ordre des tâches détermine leur ordre OAM, tandis que le mot BG1 passe devant ces OBJ de priorité zéro. Les hauteurs de l'onde et le scroll publiés sont ceux de la frame précédente. Son compteur commence à 1, et le petit défaut de SceneMultiply (retenue du scratch après la division longue) est reproduit pendant le début du zoom ; les 32 hauteurs correspondent maintenant à la vraie WRAM SNES. Le flash rouge/vert perd le bleu comme FieldLightenRedGreen original (FD:EA5C), et les palettes visibles ont le retard d'une frame du transfert SNES. Le saut vers le menu ignore les calculs de mouvement inutilisés, restaure les couleurs finales et calme l'onde ; la régression exige une ouverture rapide puis un appui distinct pour entrer dans Field.
+
+Validation finale : build sans warning, ROM 17 431 316 octets, header 0x96/checksum 0xF0 ; EWRAM end 0x0203D524 (10 972 libres, inchangé) ; IWRAM data_end 0x030067E0 (5 920 octets de pile). Coût IWRAM total +296 octets par rapport à cc694f4, sans tampon d'image en RAM. OBJ : 448/1024 tuiles, 14 336 octets utilisés, soit 17 280 octets de VRAM OBJ récupérés. `test_realgame.py` `[ALL PASS]`, images maison/dialogue inchangées. Aucun changement de mixeur ; son test d'équivalence de cc694f4 n'a pas été rejoué ici.
+
+`python tools/test_title_intro.py --gif --pixels` `[PASS]` : 1 946 phases, zéro divergence sur les huit observables (dont les 32 hauteurs de l'onde), zéro frame de dérive, copyright initial/final, démo visible, retour titre, menu et entrée réelle Field. L'audit RGB5 compare TOUS les pixels, fond compris, de chacune des 1 288 frames consécutives f813..f2100 : aucune différence avec la référence SNES réduite. RGB5 neutralise uniquement la différence d'expansion 5→8 bits des deux cores. Un contrôle toutes les quatre frames avait masqué 67 erreurs de scroll fin : garder le mode --pixels pour cette garantie. Les dix paires PNG, le GIF muet et title_comparison.json (SHA-256 de la ROM, métriques par frame) sont renouvelés sous build/tests.
+
+`test_sram_roundtrip.py` `[PASS]` sur cette ROM : touches depuis le titre jusqu'à la maison, sortie World, menu SAVE et slot 1 ; CTS1 de 1 824 octets ; nouveau core à froid, réinjection des seuls octets SRAM, CONTINUER et WorldFrameWork restauré. Aucune entrée de scène forcée dans ce parcours. Les anciens savestates exigent leur ROM/ELF d'origine ; le format SRAM reste inchangé.
+
+**Priorité restante : pendule Mode 7 avant f813.** À f180/f300/f540/f780, il reste respectivement 3 416 / 501 / 1 489 / 1 083 pixels RGB5 différents. Le C et les lettres utilisent désormais leur vraie publication ; les écarts visibles restants concernent la transformation de la texture du pendule en rotation/zoom. Ne pas déclarer l'intro entière ISO ni la ROM jouable de bout en bout. Poursuivre la comparaison du Mode 7 SNES (matrices, arrondis et double échantillonnage) avec BG2 GBA, puis reprendre les autres scènes et la progression 600 AD documentées plus bas. Tout reste dans native/gba, commits locaux uniquement, aucun push ; tools/test_world_exit.py reste non suivi.
 
 ### Suppression du retard de l'intro et mixage PCM équivalent après d322edc
 

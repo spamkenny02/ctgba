@@ -20,9 +20,10 @@ from gba_probe import GbaProbe, BASE
 OUT = BASE / "build" / "tests"
 POINTS = (180, 300, 540, 780, 840, 1080, 1200, 1440, 1560, 1800)
 LAST_FRAME = 2100
+PIXEL_AUDIT_FIRST = 813  # Native WRAM first switches to the unrotated title.
 
 
-def get_snes_reference(rom, core, animation=None):
+def get_snes_reference(rom, core, animation=None, pixel_reference=None):
     original_core = ht.DLL_PATH
     ht.DLL_PATH = str(core)
     try:
@@ -39,7 +40,7 @@ def get_snes_reference(rom, core, animation=None):
         pointer = snes.lib.retro_get_memory_data(2)
         for frame in range(1, LAST_FRAME + 1):
             snes.run(1)
-            ram = ctypes.string_at(pointer, 0xA22)
+            ram = ctypes.string_at(pointer, 0xC80)
             trace[frame] = {
                 "size": struct.unpack_from("<h", ram, 0xA00)[0],
                 "scroll": struct.unpack_from("<h", ram, 0xA02)[0],
@@ -48,10 +49,16 @@ def get_snes_reference(rom, core, animation=None):
                 "arc": struct.unpack_from("<H", ram, 0x68)[0],
                 "emblem": [ram[0x62], ram[0x64]],
                 "groups": list(struct.unpack_from("<5H", ram, 0x46)),
+                "waves": [((value & 1023) ^ 512) - 512
+                          for value in struct.unpack_from("<32H", ram, 0xC40)],
+                "colour_fade": list(ram[0x520:0x529]),
             }
             if animation is not None and frame % 4 == 0:
                 image = Image.frombytes("RGB", (snes.fb_w, snes.fb_h), bytes(snes.last_rgb))
                 animation.append(fit_reference(image))
+            if pixel_reference is not None and frame >= PIXEL_AUDIT_FIRST:
+                image = Image.frombytes("RGB", (snes.fb_w, snes.fb_h), bytes(snes.last_rgb))
+                pixel_reference[frame] = fit_reference(image)
             if frame in POINTS:
                 snes.screenshot(str(OUT / f"title_snes_f{frame:04d}.png"))
                 print(f"[SNES] f{frame}: size={trace[frame]['size']}", flush=True)
@@ -73,13 +80,27 @@ def read_intro(probe, raw):
                    struct.unpack_from("<H", data, 50)[0] & 255],
         "groups": list(struct.unpack_from("<5H", data, 52)),
         "tasks": list(data[64:80]),
+        "waves": list(struct.unpack_from("<32b", data, 80)),
+        "colour_fade": list(data[114:119]),
     }
 
 
 def fit_reference(image):
-    fitted = Image.new("RGB", (240, 160))
-    fitted.paste(image.resize((183, 160), Image.Resampling.NEAREST), (28, 0))
-    return fitted
+    # One exact, centred 5/7 grid: x'=(5*x+200)/7, y'=5*y/7.
+    # Pillow samples output pixel centres. Rounding the width to 183 and
+    # pasting at x=28 shifted the earlier reference by about half a pixel.
+    return image.transform((240, 160), Image.Transform.AFFINE,
+                           (7 / 5, 0, -40, 0, 7 / 5, 0), Image.Resampling.NEAREST)
+
+
+def different_rgb5_pixels(reference, candidate):
+    # Both original PPUs use RGB5; their libretro cores expand it to RGB8
+    # differently. Count actual colour/placement errors, including black.
+    diff = ImageChops.difference(reference.point(lambda x: x >> 3),
+                                candidate.point(lambda x: x >> 3))
+    red, green, blue = diff.split()
+    mask = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    return sum(mask.histogram()[1:])
 
 
 def foreground(image):
@@ -103,11 +124,15 @@ def main():
     parser.add_argument("--snes-rom", type=Path, default=BASE / "../../references/Chrono Trigger (USA).sfc")
     parser.add_argument("--snes-core", type=Path, default=BASE / "build/emu/snes9x_libretro.dll")
     parser.add_argument("--gif", action="store_true", help="Export a silent side-by-side animation")
+    parser.add_argument("--pixels", action="store_true", help="Audit every RGB5 pixel of frames 813..2100")
     args = parser.parse_args()
     assert args.snes_rom.is_file() and args.snes_core.is_file(), "Supply the user's ROM and a local SNES core"
     OUT.mkdir(parents=True, exist_ok=True)
     animation = [] if args.gif else None
-    reference = get_snes_reference(args.snes_rom, args.snes_core, animation)
+    sampled_pixel_errors = {}
+    pixel_reference = {} if args.pixels else None
+    all_pixel_errors = {}
+    reference = get_snes_reference(args.snes_rom, args.snes_core, animation, pixel_reference)
     probe = GbaProbe()
     trace = {}
     try:
@@ -115,11 +140,16 @@ def main():
             probe.gba.run(1)
             raw = probe.snapshot()
             trace[frame] = read_intro(probe, raw)
+            if pixel_reference is not None and frame >= PIXEL_AUDIT_FIRST:
+                actual = Image.frombytes("RGB", (240, 160), bytes(probe.gba.last_rgb))
+                all_pixel_errors[frame] = different_rgb5_pixels(pixel_reference.pop(frame), actual)
             if animation is not None and frame % 4 == 0:
                 index = frame // 4 - 1
+                actual = Image.frombytes("RGB", (240, 160), bytes(probe.gba.last_rgb))
+                sampled_pixel_errors[frame] = different_rgb5_pixels(animation[index], actual)
                 pair = Image.new("RGB", (480, 180))
                 pair.paste(animation[index], (0, 20))
-                pair.paste(Image.frombytes("RGB", (240, 160), bytes(probe.gba.last_rgb)), (240, 20))
+                pair.paste(actual, (240, 20))
                 labels = ImageDraw.Draw(pair)
                 labels.text((4, 3), "SNES reference (5/7)", fill="white")
                 labels.text((244, 3), "GBA", fill="white")
@@ -143,7 +173,7 @@ def main():
             if not expected:
                 continue
             compared += 1
-            for key in ("size", "scroll", "swing", "width", "arc", "emblem", "groups"):
+            for key in ("size", "scroll", "swing", "width", "arc", "emblem", "groups", "waves"):
                 if row[key] != expected[key]:
                     differences.append((hardware_frame, phase, key, row[key], expected[key]))
         print(f"[COMPARE] {compared} native animation phases, {len(differences)} differing fields", flush=True)
@@ -175,6 +205,7 @@ def main():
     sheet = Image.new("RGB", (480, len(POINTS) * 180))
     labels = ImageDraw.Draw(sheet)
     scores = {}
+    rgb5_differences = {}
     for row, frame in enumerate(POINTS):
         ref = fit_reference(Image.open(OUT / f"title_snes_f{frame:04d}.png").convert("RGB"))
         gba = Image.open(OUT / f"title_gba_f{frame:04d}.png").convert("RGB")
@@ -182,30 +213,44 @@ def main():
         sheet.paste(gba, (240, row * 180 + 20))
         score = silhouette_score(ref, gba)
         scores[frame] = score
+        rgb5_differences[frame] = different_rgb5_pixels(ref, gba)
         labels.text((4, row * 180 + 3), f"SNES fitted / f{frame}", fill="white")
         labels.text((244, row * 180 + 3), f"GBA / silhouette {score:.3f}", fill="white")
     sheet.save(OUT / "title_snes_gba_comparison.png")
     report = {"gba_rom_sha256": hashlib.sha256(probe.gba.rom_data).hexdigest(),
+              "reference_transform": "centred exact 5/7, pixel centres, x offset -40",
               "snes": reference, "gba": trace, "differing_fields": differences,
-              "max_hardware_drift": drift, "silhouette": scores}
+              "max_hardware_drift": drift, "silhouette": scores,
+              "rgb5_differing_pixels": rgb5_differences,
+              "rgb5_sampled_frames": sampled_pixel_errors,
+              "rgb5_all_late_frames": all_pixel_errors}
     (OUT / "title_comparison.json").write_text(json.dumps(report), encoding="utf-8")
     if animation:
         animation[0].save(OUT / "title_snes_gba_comparison.gif", save_all=True,
                           append_images=animation[1:], loop=0,
                           duration=[60 if i % 3 == 2 else 70 for i in range(len(animation))])
     print("[COMPARE] Foreground scores:", scores)
+    print("[COMPARE] Pixels with different RGB5 values:", rgb5_differences)
     assert compared == LAST_FRAME - 154, "Not every animated hardware frame was compared"
     assert not differences, f"Native state diverged from SNES: {differences[:3]}"
     assert drift == 0, f"Intro playback diverged from the SNES frame clock: drift={drift}"
+    late_samples = {f: n for f, n in sampled_pixel_errors.items() if f >= PIXEL_AUDIT_FIRST}
+    assert not any(late_samples.values()), "A sampled unrotated title frame differs"
+    if args.pixels:
+        assert len(all_pixel_errors) == LAST_FRAME - PIXEL_AUDIT_FIRST + 1
+        assert not any(all_pixel_errors.values()), "An unrotated title frame differs in RGB5"
+        print(f"[PASS] All pixels identical in RGB5 for {len(all_pixel_errors)} consecutive frames")
     for frame, score in scores.items():
         # f300 contains only a few thin, moving thread pixels after fitting.
         threshold = 0.75 if frame == 300 else 0.94
         assert score >= threshold, f"Title silhouette differs at f{frame}: {score:.3f}"
-    for frame, box in ((180, (128, 124, 212, 150)), (1800, (88, 124, 152, 134))):
+    for frame in (840, 1080, 1200, 1440, 1560, 1800):
+        assert rgb5_differences[frame] == 0, f"Unrotated title differs at f{frame}"
+    for frame, box in ((180, (128, 124, 211, 160)), (1800, (88, 124, 152, 134))):
         ref = fit_reference(Image.open(OUT / f"title_snes_f{frame:04d}.png").convert("RGB")).crop(box)
         gba = Image.open(OUT / f"title_gba_f{frame:04d}.png").convert("RGB").crop(box)
         assert sum(foreground(gba).histogram()[1:]) > 25, "Missing copyright artwork"
-        assert silhouette_score(ref, gba) > 0.9, "Copyright differs from the original artwork"
+        assert different_rgb5_pixels(ref, gba) == 0, "Copyright differs from the original artwork"
     print("[PASS] SNES state/visual comparison, copyright, attract return, menu and Field entry")
 
 
