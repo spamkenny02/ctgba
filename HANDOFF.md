@@ -84,6 +84,13 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Dernière passation
+
+- `857852a` est le dernier correctif de rendu validé. L'audit headless compare 1 946 phases sans dérive et confirme l'égalité RGB5 de 1 288 images consécutives après réduction de la référence à 5/7. Le pendule en rotation avant la frame 813 présente encore des écarts. La progression complète du jeu reste à valider.
+- Sur ce build, `test_realgame.py` et le cycle SRAM CTS1 passent. La ROM mesure 17 431 316 octets. L'EWRAM a 10 972 octets libres et l'IWRAM réserve 5 920 octets de pile.
+- `ff34eef` fait remonter les erreurs de `size`, `objcopy` et `gbafix`. Les trois échecs et le succès ont été simulés sous PowerShell. Le build complet n'a pas été rejoué pour ce changement de script.
+- Depuis GitHub, cloner le dépôt dans son propre espace de travail. `D:\CT`, la ROM de référence, devkitPro, les cores libretro et les captures locales ne sont pas fournis. Vérifier les dépendances avant de déclarer un test exécuté.
+
 ### Titre sans rotation identique en RGB5, après cc694f4
 
 La composition SNES est maintenant échantillonnée sur une seule grille exacte : x'=(5*x+200)/7, y'=5*y/7, avec les centres des pixels de sortie. L'ancienne comparaison arrondissait la largeur à 183 puis plaçait l'image à x=28, introduisant environ un demi-pixel de décalage. Le test et le rendu utilisent maintenant la même transformation géométrique explicite ; les anciens scores de silhouette ne se comparent donc pas directement aux nouveaux.
