@@ -60,7 +60,7 @@ out=build/ct_gba_realgame
 arm-none-eabi-gcc -mcpu=arm7tdmi -mthumb -mthumb-interwork -specs=gba_ct.specs -Wl,-Map,"$out.map" \
     "${objs[@]}" build/system/{ct_flow,ct_game,circle_window,four_corner_window,window_wipe}.o \
     build/world/text_{codes,digits,glyphs,inserts,reader,start}.o -Wl,--start-group \
-    build/libct_{field,battle,btlgfx,menu,world,scene,data}.a -Wl,--end-group \
+    build/libct_{field,battle,btlgfx,menu,world,scene,data}.a -Wl,--end-group -Wl,--wrap=BattleGiveBackPoints \
     -L"$LIBTONC/lib" -ltonc -lm ${GBA_LDFLAGS:-} -o "$out.elf"
 arm-none-eabi-size "$out.elf"
 arm-none-eabi-objcopy -O binary "$out.elf" "$out.gba"

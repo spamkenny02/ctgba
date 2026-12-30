@@ -90,6 +90,11 @@ static void write_figure_tile_1d(u32 vram_tile, const Tile *tile, bool hflip)
     }
 }
 
+/* Large enemies may remain script objects after a win. In Manoria the
+ * ROM renderer would redraw Yakra even though Battle removed his figure.
+ * Only suppress that returned sprite, leaving scripted actors untouched. */
+static bool s_yakra_gone;
+
 static void sync_real_field_sprites(u16 frame)
 {
     (void)frame;
@@ -132,6 +137,8 @@ static void sync_real_field_sprites(u16 frame)
         if (o->out_of_play || o->drawing_state <= 0 || !o->has_sprites || o->x == NO_PLACE_YET) {
             continue;
         }
+        if (s_yakra_gone && i == battle_objects[0] &&
+            o->type == OBJECT_ENEMY && o->kind == 0x90u) { continue; }
         if (o->look.figure >= FIGURES || o->look.poses >= figure_poses.count) {
             continue;
         }
@@ -496,6 +503,13 @@ int main(void)
                 REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
             }
             bool left_pic_mode = (last_fw != NULL && last_fw != FieldFrameWork);
+            if (game.arrival.place != s_last_place) { s_yakra_gone = false; }
+            if (last_fw == BattleGfxFrameWork) {
+                const BattleEnemyPlace *boss = &battle_request.enemies[0];
+                s_yakra_gone = game.arrival.place == 0xC6u &&
+                    game.story[STORY_BATTLE_RESULT] == BATTLE_WON &&
+                    boss->there && boss->kind == 0x90u && !boss->seen;
+            }
             if (left_pic_mode || game.arrival.place != s_last_place) {
                 if (left_pic_mode) {
                     gba_ui_init();

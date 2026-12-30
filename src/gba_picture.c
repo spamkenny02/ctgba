@@ -366,6 +366,10 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
          * tile index 384 (0x180), so never write at or past 384 into it. */
         for (u32 i = 0; i < count; i++) {
             u32 t = first + i;
+            /* Battle BG2 displays the command map, never the native effect
+             * map. Its 256 effect tiles would replace the entire HUD font
+             * in CBB2 during boss dissolves. Font uploads are handled above. */
+            if (set == &effect_layer_tiles && t < 256u) { continue; }
             if (t < 384u) {
                 write_tile_vram_4bpp(2u, t, &tiles[i]);
             } else if (set == &menu_front_tiles) {
@@ -875,7 +879,10 @@ void picture_send(void)
             bool hide_tail = battle_menu.level == LEVEL_COMMANDS && !battle_menu.put_aside &&
                              battle_menu.window_open[0] && !battle_menu.window_open[1];
             u32 spacer = battle_menu.gauges == GAUGES_WITH_NAMES ? 19u : 18u;
-            for (u32 i = 0; i < 1024u; i++) { se_mem[22][i] = 256u; }
+            /* Keep the current panel and divider intact until overwritten.
+             * Clearing them during scanout leaves transparent horizontal gaps. */
+            u32 clear_start = top ? 0u : 7u * 32u;
+            for (u32 i = 0; i < 13u * 32u; i++) { se_mem[22][clear_start + i] = 256u; }
             for (u32 y = 0; y < 6u; y++) {
                 for (u32 x = 0; x < 30u; x++) {
                     u32 source = x + (panel && x >= spacer ? 1u : 0u);

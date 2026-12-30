@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Dernière validation du tunnel et du canyon](#tunnel-du-téléporteur-et-arrivée-en-600-ad-30-décembre-2026)
+[Dernière validation et sauvegardes avant et après Yakra](#victoire-contre-yakra)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,22 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Victoire contre Yakra
+
+**Compilation Linux.** ROM locale `build/ct_gba_realgame.gba`, 17 427 192 octets sur 32 Mio, SHA-256 `19234340dd20b00743c9f2a04e23ea10fa8acd4d8049f9c2aae0f68396b72ce6`. En-tête B2=96 et BD=F0. EWRAM 0x0203C524 (15 068 octets libres), IWRAM 0x0300615C (7 588 octets avant le haut de pile). L'édition de liens utilise aussi `--wrap=BattleGiveBackPoints` sous PowerShell, sans exécution Windows ici.
+
+**Soins en combat.** Dans la salle de Yakra, le même Tonique faisait passer Lucca de 63 à 64 PV en combat, contre un gain de 50 dans le sac. Pour les objets qui rendent une quantité fixe de PV, la couche GBA applique le produit des champs strength et amount sans le diviser par 50. La résolution des cibles, les animations, le plafond de PV et les autres types de soins restent au moteur. Gain constaté de 63 à 113 PV. Premier succès sur la version intermédiaire 8bdff034, 20/28/65 PV, 6 Toniques restants.
+
+**Disparition du boss.** Le chargement de l'effet écrasait les 256 glyphes du panneau dans le bloc graphique 2. La tuile vide 255 commençait par 33 33 22 22 (capture locale zv0.png). La GBA réserve ces emplacements à la police et écarte les écritures de la carte d'effets que le portage ne dessine pas. L'effet plein écran SNES reste à porter.
+
+**Vérifications intermédiaires.** Linux 8bdff034 puis d45f5d36, 17 426 968 octets chacun, même en-tête et mêmes bornes mémoire que ci-dessus. realgame, roundtrip, integrity et Leene --canyon réussis sur les deux versions. Sur d45f5d36, la police est intacte, mais le panneau devient partiellement transparent pendant son effacement (zhflash.png). Le rendu conserve désormais les six lignes et le séparateur pendant la mise à jour. Après la victoire, le moteur conserve l'objet de grande taille, même quand le combat le déclare invisible. Le rendu GBA ignore ce sprite uniquement au retour victorieux en 0xC6 si le premier ennemi est Yakra (0x90) et que son indicateur seen est faux.
+
+**Reproduction locale.** Depuis native/gba avec le core mGBA et le couple ROM/ELF correspondant, lancer `python3 tools/test_yakra.py build/savyakra.sav`. Il faut la sauvegarde locale décrite ci-dessous. Le test démarre à froid, sélectionne CONTINUER et utilise la manette jusqu'au retour en exploration. Les lectures des PV guident le choix entre Attaque et Tonique. Les contrôles portent sur les 920 PV initiaux du boss, un soin de 50 PV, la tuile vide du panneau pendant sa disparition, la survie du groupe, le retour en 0xC6 et les 600 G. Les captures et les sauvegardes restent hors Git. Aucun combat forcé. Le parcours depuis Nouvelle partie a utilisé plusieurs builds successifs avec des sauvegardes du jeu entre versions. Aucune validation MiSTer de ce boss.
+
+**Résultat final sous mGBA.** Parcours du test avec enregistrement supplémentaire de points de contrôle locaux en lecture seule. Yakra 920 → 0 PV, groupe 117/96/110 PV, 14 → 3 Toniques, 3 825 → 4 425 G. Captures dans `build/tests/` (yakra_defeat.png, ziflash.png, yakra_end.png). Panneau lisible et salle sans sprite résiduel. Suite aux touches vers le sud, dialogue avec Leene (zi1.png), vrai chancelier et retour au château 0x78 (zi2.png). Après le départ de Frog, sauvegarde devant Guardia sur World 1, story[0] = 28. Reprise à froid vérifiée, `build/savafteryakra.sav` (CTS2, CRC 5EB0F6F8, zi6.png). Prochaine étape possible, retourner dans la chambre de la reine pour retrouver Marle.
+
+**Régressions finales.** Succès de test_realgame.py, test_sram_roundtrip.py, test_sram_integrity.py, test_leene_progress.py --canyon (61 PV et retour Field) et git diff --check. Pas de nouvelle comparaison pixel du titre ni de test audio pour ces changements.
 
 ### Manoria et fenêtres de combat
 

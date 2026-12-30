@@ -28,7 +28,7 @@ $objs = @(
     "build/world_obj/text_inserts.o", "build/world_obj/text_reader.o", "build/world_obj/text_start.o",
     "-Wl,--start-group",
     "build/libct_field.a", "build/libct_battle.a", "build/libct_btlgfx.a", "build/libct_menu.a", "build/libct_world.a", "build/libct_scene.a", "build/libct_data.a",
-    "-Wl,--end-group"
+    "-Wl,--end-group", "-Wl,--wrap=BattleGiveBackPoints"
 )
 
 Push-Location $root
