@@ -10,6 +10,7 @@ void gba_ui_clear(void);
 void gba_ui_put_str(u32 col, u32 row, const char *s);
 void gba_ui_box(u32 col, u32 row, u32 w, u32 h);
 void gba_ui_dialog(const char *l1, const char *l2, const char *l3);
+void gba_ui_title_credit(u8 page);
 void gba_ui_title_menu(bool has_save, u8 cursor);
 void gba_ui_menu(const GbaSaveData *s, u16 place_id, u8 song_id, bool music_paused,
                  u8 place_slot, u8 place_count, u8 cursor, const char *msg);

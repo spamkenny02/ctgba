@@ -328,7 +328,22 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
             if (set == &menu_front_tiles && (CT_TEXT_VRAM + idx) >= 256u) { continue; }
-            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
+            if (set == &field_over_tiles && picture.sprite_tiles != &battle_sprite_tiles) {
+                /* Dialogue uses 12 rows starting at row 4 in each 16-row
+                 * line. Expand into its top padding, preserving descenders,
+                 * horizontal advances and native line breaks. Both source
+                 * tiles have already been drawn when TextDrawLetter commits. */
+                static const u8 sample[16] = {0,4,5,5,6,7,8,8,9,10,10,11,12,13,14,15};
+                Tile enlarged;
+                const Tile *pair = &s_over_letters.text[idx & ~32u];
+                for (u32 row = 0; row < 8u; row++) {
+                    u32 y = sample[(idx & 32u ? 8u : 0u) + row];
+                    memcpy(enlarged.dots[row], pair[y >= 8u ? 32u : 0u].dots[y & 7u], 8);
+                }
+                write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &enlarged);
+            } else {
+                write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
+            }
         }
     }
     set->version++;

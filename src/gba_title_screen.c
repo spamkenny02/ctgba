@@ -46,6 +46,8 @@ typedef struct TitleIntro {
     TitleDraw pending[TITLE_REGIONS], shown[TITLE_REGIONS];
     s16 along, aside, pend_scroll_y;
     s16 shown_along, shown_aside, shown_pend_scroll_y;
+    u8 credit;
+    bool original_print;
 } TitleIntro;
 static TitleIntro s_title_intro;
 
@@ -425,8 +427,13 @@ static void render_intro(bool has_save, u8 cursor)
     /* Publish the preceding frame's native draw list. Recording inside the
      * tasks preserves both their OAM order and their point-in-frame state:
      * the emblem task runs before its motion task, groups move before draw. */
+    u8 credit = 0;
     for (unsigned i = 0; i < t->shown_count; i++) {
         const TitleDraw *draw = &t->shown[i];
+        if (!t->original_print && draw->region >= 3 && draw->region <= 6) {
+            credit = draw->region >= 5 ? 1 : 2;
+            continue;
+        }
         if (t->menu && (draw->region == 3 || draw->region == 4)) { continue; }
         draw_region(&index,draw->region,draw->x,draw->y);
     }
@@ -435,6 +442,10 @@ static void render_intro(bool has_save, u8 cursor)
     for (unsigned i = index; i < t->object_count; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
     t->object_count = (u8)index;
     if (t->menu) { gba_ui_title_menu(has_save,cursor); }
+    else if (t->credit != credit) {
+        gba_ui_title_credit(credit);
+        t->credit = credit;
+    }
 }
 
 static void finish_intro(void)
@@ -515,7 +526,12 @@ restart_title:
     u16 idle = 0;
     bool music_started = false;
     for (;;) {
-        VBlankIntrWait(); gba_input_poll();
+        VBlankIntrWait();
+        u16 keys = gba_input_poll();
+        /* Hold Select during boot for the unmodified SNES print comparison. */
+        if (s_title_intro.startup_left && (keys & KEY_SELECT)) {
+            s_title_intro.original_print = true;
+        }
         u16 hit = gba_input_pressed();
         if (!s_title_intro.menu && (hit & (KEY_A|KEY_START|KEY_B|KEY_UP|KEY_DOWN))) {
             finish_intro(); idle = 0;
