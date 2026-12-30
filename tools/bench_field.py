@@ -33,7 +33,7 @@ def check_cached_tiles(p, raw):
     return checked
 
 
-def measure(path, walk, square=False):
+def measure(path, walk, square=False, delay=0):
     p = GbaProbe(path.with_suffix(".gba"), path.with_suffix(".elf"))
     try:
         g = p.gba
@@ -43,12 +43,14 @@ def measure(path, walk, square=False):
             if square:
                 from test_leene_progress import enter_square
                 enter_square(p)
+            if delay:
+                g.run(delay)
             g.keys.add(ht.BTN_UP if square else ht.BTN_DOWN)
         else:
             g.run(210)
             for _ in range(2):
                 g.tap(ht.BTN_A, hold=6, wait=20)
-            g.run(1500)
+            g.run(1500 + delay)
 
         # FieldFrameWork toggles this once per update. Each update waits
         # for at least one VBlank, so sampling at every VBlank catches all.
@@ -110,9 +112,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="ROM and ELF path without extension")
     parser.add_argument("--square", action="store_true", help="Walk north at Leene Square only")
+    parser.add_argument("--delay", type=int, default=0, help="Extra VBlanks before sampling or walking")
     args = parser.parse_args()
     if args.square:
-        measure(args.build, True, square=True)
+        measure(args.build, True, square=True, delay=args.delay)
     else:
         for moving in (False, True):
-            measure(args.build, moving)
+            measure(args.build, moving, delay=args.delay)

@@ -23,6 +23,7 @@ compile_native() {
     case "$obj" in system/game.c|system/flow.c) obj=system/ct_${obj##*/};; esac
     local opts=()
     case "$obj" in
+        field/screen_lines.c) opts=(-include include/gba_field_lines.h);;
         scene/scene_video.c) opts=(-DSceneMapPut=gba_native_SceneMapPut);;
         btlgfx/btlgfx_screen_state.c) opts=(-include include/gba_battle_lines.h);;
         world/map_load.c) opts=(-include include/gba_map_load_guard.h);;

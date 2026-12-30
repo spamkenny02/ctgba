@@ -49,6 +49,10 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/scene_video.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -include "include/gba_field_lines.h" -c "../ct/src/field/screen_lines.c" -o "build/screen_lines.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_field.a build/screen_lines.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc @cflags -include "include/gba_battle_lines.h" -c "../ct/src/btlgfx/btlgfx_screen_state.c" -o "build/btlgfx_screen_state.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_btlgfx.a build/btlgfx_screen_state.o

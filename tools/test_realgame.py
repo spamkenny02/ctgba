@@ -115,9 +115,31 @@ def main() -> None:
         h1 = hashlib.md5(p_house.read_bytes()).hexdigest()[:10]
         print(f"[PASS] Real FieldRunPlace active, RMS={game_rms:.1f}, hash={h1}")
 
-        # 3. Advance real MOM dialogue with A
-        for _ in range(6):
-            gba.tap(8, hold=6, wait=45)
+        # Wait for the second page itself. Fixed taps can reach the naming
+        # menu, whose transition also changes the screen hash.
+        step = probe.syms["dialogue"]
+        waiting = 4  # DIALOGUE_WAITS in field_frame.h
+        for _ in range(600):
+            if probe.read_u8(step) == waiting:
+                break
+            gba.run(1)
+        else:
+            raise AssertionError("MOM did not finish the first page")
+        gba.tap(8, hold=6, wait=0)
+        left_page = False
+        for _ in range(600):
+            gba.run(1)
+            raw = probe.snapshot()
+            state = probe.read_u8(step, raw)
+            assert probe.read_u32(probe.syms["s_cur_framework"], raw) == framework
+            assert state != 0, "MOM closed before the second page"
+            if state != waiting:
+                left_page = True
+            elif left_page:
+                gba.run(8)  # allow the final glyphs to reach VRAM
+                break
+        else:
+            raise AssertionError("MOM did not reach the second page")
         p_page2 = OUT / "reg_03_page2.png"
         gba.screenshot(str(p_page2))
         h2 = hashlib.md5(p_page2.read_bytes()).hexdigest()[:10]

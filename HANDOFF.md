@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,21 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Lignes des dialogues
+
+ROM Linux `0851eff5`, 17 428 656 octets (−304), B2=96 et BD=F0. SHA-256 `0851eff508806b230375e2d82e0c6263a8b55758213d7c711de3f3af2e4c013f`. EWRAM 0203D124 (11 996 octets libres) et IWRAM 0300613C (7 620 octets jusqu'à __sp_usr) inchangées. Le compilateur élimine la copie du tampon de lignes sur lui-même dans `middle_of`, uniquement pour field/screen_lines.c. [Méthode et reproduction](ARCHITECTURE.md#lignes-des-dialogues-sur-gba).
+
+Cadences mGBA cumulées sur cinq départs décalés de 0, 15, 30, 45 et 60 VBlank. La référence est 476f4e11. Mesures du moteur complet, sans extrapolation au FPGA.
+
+| Séquence | VBlank avant → après | Mises à jour/s avant → après | Variation |
+|---|---:|---:|---:|
+| Dialogue, 5 × 300 mises à jour | 5 104 → 3 160 | 17,55 → 28,35 | +61,5 % |
+| Marche maison, 5 × 45 | 452 → 461 | 29,73 → 29,15 | −2,0 % |
+| Marche fête, 5 × 45 | 696 → 685 | 19,31 → 19,62 | +1,6 % |
+
+Les positions, le défilement et les cartes concordent. Les empreintes RGB et OBJ peuvent varier. Les 87 000 comparaisons de tuiles en cache passent sur cette ROM. Le test différentiel sur PC valide 1 968 configurations du tampon partagé. Tests realgame, audio_clock et sram_roundtrip réussis. Le contrôle de la seconde page attend désormais la fin de l'écriture. Un affichage transitoire de tuiles parasites à l'ouverture du menu de nom est reproductible sur les deux versions (même image 27 après installation de MenuFrameWork). Il reste à corriger séparément.
+Le parcours test_leene_progress.py --canyon depuis le titre aux touches seules passe avec 61 PV après la victoire. Le test vérifie explicitement le dialogue près de la fontaine.
 
 ### Tri des sprites du terrain
 

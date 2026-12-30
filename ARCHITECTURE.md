@@ -72,3 +72,22 @@ build/test_sprite_list
 python3 tools/bench_field.py build/ct_gba_realgame
 python3 tools/bench_field.py build/ct_gba_realgame --square
 ```
+
+### Lignes des dialogues sur GBA
+
+Le symbole local `middle_of` à 0800CAD4 dans 476f4e11 appartient à `field/screen_lines.c`. Pour chaque propriété du dialogue, cette fonction recopie les 224 lignes du centre vers les bords. Dans [gba_picture.c](src/gba_picture.c), les deux accès retournent le même tableau `s_line_buf`. Le moteur GBA affiche le texte sur BG2. La copie du tableau sur lui-même ne modifie aucun pixel.
+
+[Le fichier d'adaptation](include/gba_field_lines.h) ne s'applique qu'à cette unité de compilation. Il déclare que l'adresse renvoyée par `picture_lines_tall` ne dépend que de l'argument et associe les deux accès. Le contenu du tableau reste modifiable. GCC élimine la copie. Si le moteur distingue un jour centre et bords, ou si les accesseurs acquièrent des effets de bord, retirer cette adaptation. L'ELF optimisé ne contient plus le symbole `middle_of` et le code des vagues reste actif.
+
+Le test sur PC simule le tampon partagé et compare les fonctions GBA et amont sur 1 968 combinaisons de position et d'ouverture du dialogue, de vagues, de sous-écran et de combat. Depuis native/gba sous Linux, lancer ces commandes.
+
+```bash
+flags=(-Iinclude -I../ct/src -DDATA_ONLY -O2 -Wall -fsanitize=undefined)
+cc "${flags[@]}" -include include/gba_field_lines.h -c ../ct/src/field/screen_lines.c -o build/host_lines.o
+cc "${flags[@]}" tools/test_field_lines.c build/host_lines.o -lm -o build/test_field_lines
+build/test_field_lines
+for delay in 0 15 30 45 60; do
+    python3 tools/bench_field.py build/ct_gba_realgame --delay "$delay"
+    python3 tools/bench_field.py build/ct_gba_realgame --square --delay "$delay"
+done
+```

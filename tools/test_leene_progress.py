@@ -183,8 +183,9 @@ def check_canyon(p):
          "R489 U164 a25 410 L432 D213 a25 500 A42")
     check("naming", 0x1B7, "MenuFrameWork")
     play("s35 250 A12 L373 "
-         "D456 L375 D484 a25 490 L343 D509 D516 a30 600")
-    check("fountain", 5)
+         "D456 L375 D484 a25 490 L343 D509 D517 a30 600")
+    raw = check("fountain", 5)
+    assert p.read_u8(p.syms["dialogue"], raw), "Missed the girl at the fountain"
     # Talk to the girl and wait at the candy stand.
     play("next U487 R391 U293 a25 180 U254 R443 U111 "
          "a30 610 D155 L396 U68 570 u570 740 a30 5900 A18 u1190 "
