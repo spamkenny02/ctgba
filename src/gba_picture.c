@@ -565,7 +565,7 @@ void picture_reset(void)
 }
 
 /* Reconstruct one virtual fighter sprite from the native pose's four tiles.
- * Common UI tiles also come from ROM because the first 128 OBJ tiles are reused
+ * Common UI tiles also come from ROM because the first 512 OBJ tiles are reused
  * for the visible sprite list. Effect tiles at 512..1023 stay untouched. */
 static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
 {
@@ -621,13 +621,36 @@ static int bag_scroll_pixels(void)
     return menu_step >= 2u && bag_cursor > 7u ? (bag_cursor - 7) * 16 : 0;
 }
 
-static void flush_sprites_oam(void)
+/* Keep the formation in frame on the shorter screen. Anchor the crop
+ * to starting positions so attacks and damage numbers never move it.
+ * Leave four pixels below the lowest member for the selection marker. */
+static int battle_view_y(bool tank)
+{
+    if (picture.sprite_tiles != &battle_sprite_tiles) { return 0; }
+    /* Reserve the six-row panel below the Dragon Tank. */
+    if (battle_screen.windows_low) {
+        return tank ? 48 : 0;
+    }
+    int crop = 0;
+    for (unsigned i = 0; i < MEMBERS; ++i) {
+        if (!figures[i].present) { continue; }
+        const BattlePlace *place = &battle_request.party[i];
+        int bottom = place->row * 16 + place->dot_y + 4;
+        if (bottom > GBA_SCREEN_HEIGHT + crop) { crop = bottom - GBA_SCREEN_HEIGHT; }
+    }
+    int limit = SCREEN_LINES - GBA_SCREEN_HEIGHT;
+    return crop < limit ? crop : limit;
+}
+
+static void flush_sprites_oam(int view_x, int view_y)
 {
     u32 oam_slot = 0;
     u16 battle_tile = 0;
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
         Sprite adjusted = picture.sprites[i];
+        adjusted.x -= view_x;
+        adjusted.y -= view_y;
         if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
             if (item_targets()) {
                 adjusted.x -= adjusted.tile >= 512u ? 80 : 120;
@@ -673,13 +696,16 @@ static void flush_sprites_oam(void)
             (obj_tile < BATTLE_COMMON_TILES || obj_tile >= FIGURE_TILES) &&
             (px == 8u || px == 16u)) {
             unsigned needed = px == 16u ? 4u : 1u;
-            if (oam_slot + needed > 128u || battle_tile + needed > 128u ||
+            /* Packed quarters are already in GBA 1D order. One OBJ per
+             * part leaves room for the party even with a 32-part boss. */
+            if (battle_tile + needed > EFFECT_TILES ||
                 !upload_battle_sprite(obj_tile, battle_tile, px)) { continue; }
             obj_tile = battle_tile;
             battle_tile += needed;
             packed = true;
         }
-        if (snes_2d_sprites && px == 16u && oam_slot + 4u <= 128u) {
+        if (snes_2d_sprites && !packed && px == 16u) {
+            if (oam_slot + 4u > 128u) { continue; }
             /* SNES 16-tile-wide sprite sheets: [t, t+1, t+16, t+17]. */
             static const u16 k_off[4] = { 0u, 1u, 16u, 17u };
             for (u32 q = 0; q < 4u; q++) {
@@ -687,7 +713,7 @@ static void flush_sprites_oam(void)
                 s16 qy = (s16)(sp->y + ((((q >> 1) & 1u) ^ (sp->vflip ? 1u : 0u)) ? 8 : 0));
                 oam_mem[oam_slot].attr0 = (u16)(((u16)qy & 0x00FFu) | ATTR0_SQUARE | ATTR0_4BPP);
                 oam_mem[oam_slot].attr1 = (u16)(((u16)qx & 0x01FFu) | ATTR1_SIZE_8 | hf | vf);
-                oam_mem[oam_slot].attr2 = (u16)(((obj_tile + (packed ? q : k_off[q])) & 0x03FFu) |
+                oam_mem[oam_slot].attr2 = (u16)(((obj_tile + k_off[q]) & 0x03FFu) |
                                                 ATTR2_PRIO(prio) |
                                                 ATTR2_PALBANK(pb));
                 oam_slot++;
@@ -944,13 +970,22 @@ void picture_send(void)
             REG_DISPCNT &= ~DCNT_BG2;
         }
     }
-    gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x, picture.layer[LAYER_1].scroll_y);
+    bool tank = picture.sprite_tiles == &battle_sprite_tiles &&
+                battle_request.enemies[0].there && battle_request.enemies[0].kind == 0x93u;
+    int view_y = battle_view_y(tank);
+    /* Lucca stands at x=260 after the scripted entry. Allow a full
+     * 16-pixel half-width for her pose and the targeting hand. */
+    int view_x = tank ? 260 + 16 - GBA_SCREEN_WIDTH : 0;
+    gba_video_set_scroll(0, picture.layer[LAYER_1].scroll_x + view_x, picture.layer[LAYER_1].scroll_y + view_y);
     if (fine_scene) {
         gba_video_set_scroll(0,
             picture.layer[LAYER_1].scroll_x + (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2,
             picture.layer[LAYER_1].scroll_y + (SCREEN_LINES - GBA_SCREEN_HEIGHT) / 2);
     }
-    gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x, picture.layer[LAYER_2].scroll_y);
+    /* The bridge sky repeats every 256 pixels independently of the
+     * playable layer. Center it without exposing its wrapping edge. */
+    int sky_x = tank ? (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2 : view_x;
+    gba_video_set_scroll(1, picture.layer[LAYER_2].scroll_x + sky_x, picture.layer[LAYER_2].scroll_y + view_y);
     if (is_pic_mode_active()) {
         gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);
         if (picture.sprite_tiles == &battle_sprite_tiles) { gba_video_set_scroll(2, 0, 0); }
@@ -960,7 +995,7 @@ void picture_send(void)
          * fit in the viewport without the original column shifts. */
         gba_video_set_scroll(0, 0, (item_targets() ? 31 * 8 : bag_scroll_pixels()) - 1);
     }
-    flush_sprites_oam();
+    flush_sprites_oam(view_x, view_y);
 }
 
 void picture_came_back(void) {}

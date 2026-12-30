@@ -9,7 +9,7 @@ from test_marle_return import play
 from test_sram_roundtrip import fw, set_sram
 
 
-def replay(p, save):
+def replay(p, save, escape=False):
     data = save.read_bytes()
     assert data[256:260] == b"CTS2", "Expected the slot 1 save outside the fair"
     g = p.gba
@@ -72,13 +72,32 @@ def replay(p, save):
     assert p.read_u8(party + 20), "Control not restored in prison"
     print(f"[PASS] Trial and prison, {masked} masked upload samples")
 
+    if escape:
+        # Wait for Lucca instead of provoking the guards at the cell door.
+        play(p, f"A{398 - (tap + 1)}")
+        check("rescue", "FieldFrameWork", 0x1e, 46)
+        play(p, "d52 l130 d170 350 r58 d120 400 d72 l130 A2 r116 d410 l1150 350 A38")
+        check("guard", "BattleGfxFrameWork", 0x48, 46)
+        # With the menu above the fight, Crono's feet used to be at y=175.
+        raw = p.snapshot()
+        rows = [raw[i] for i in range(0xc00, 0x1000, 8)
+                if not raw[i + 1] & 2 and raw[i + 5] >> 4 == 5]
+        assert rows and max(rows) + 16 <= 160, rows
+        play(p, "A53 R512 u410 l650 200 l25 A3 d58 l260 340 A4 d35 l310 350 "
+                "u40 l230 350 l1540 400 l206 u240 r395 370")
+        check("shields", "BattleGfxFrameWork", 0x48, 46)
+        play(p, "A320 u170 r470 370 r260 u300 l290 400")
+        check("office", "FieldFrameWork", 0x1d, 46)
+        print("[PASS] Lucca rescue, prison guard, Blue Shields and supervisor's office")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("save", type=Path)
+    parser.add_argument("--escape", action="store_true", help="Continue to the prison office")
     args = parser.parse_args()
     probe = GbaProbe()
     try:
-        replay(probe, args.save)
+        replay(probe, args.save, args.escape)
     finally:
         probe.close()

@@ -142,6 +142,13 @@ static void sync_real_field_sprites(u16 frame)
         cam_x = 0;
         cam_y = 0;
     }
+    /* The wreck is 93 pixels left of Crono on the upper bridge.
+     * Keep it and Lucca in frame until the Chancellor takes its place. */
+    if (s_last_place == 0x1cu && !field_party.player_control && found_leader &&
+        battle_request.enemies[0].there && battle_request.enemies[0].kind == 0x93u &&
+        game.story[STORY_BATTLE_RESULT] == BATTLE_WON) {
+        cam_x -= 48;
+    }
     /* Marle reappears above the stairs in the queen's chamber. On a
      * 160-line screen the leader can be more than half a screen below
      * her. Follow her down until normal framing fits both characters. */

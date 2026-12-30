@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,27 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Évasion et Dragon Tank
+
+La route attend l’intervention de Lucca, traverse le couloir supérieur et rejoint le bureau du superviseur après les boucliers bleus. Les deux tests utilisent les touches de mGBA et des sauvegardes locales au format CTS2, emplacement 1.
+
+```sh
+python3 tools/test_guardia_trial.py /chemin/vers/sav1000marle.sav --escape
+python3 tools/test_dragon_tank.py /chemin/vers/savdragontank.sav
+```
+
+Le second test repart du point de sauvegarde du bureau, carte `0x1D`, scénario 46. Crono et Lucca sont au niveau 6 avec 135 et 127 PV. La stratégie vise la tête (600 PV), puis les roues (208 PV) et enfin le corps (266 PV). Les Mid Tonics prennent le relais des Toniques après la destruction de la tête.
+
+**Affichage.** Dans le couloir, le cadrage suit la formation de départ et remonte les sprites et les décors de 19 pixels. Sur le pont, le décalage tient compte de la position de Lucca et des six lignes de commandes. Le ciel reste centré sur sa propre couche. Au retour sur le terrain, la caméra se décale de 48 pixels vers l’épave pendant la scène.
+
+**Sprites.** Un morceau de 16×16 déjà converti en quatre tuiles contiguës occupe une entrée OAM en mode 1D. Les tuiles OBJ 0 à 511 accueillent la liste affichée, les effets gardent la seconde moitié. Avant correction, le char seul saturait les 128 entrées. Le test vérifie les 32 morceaux du char et les quatre de chaque héros à l’ouverture, soit 40 entrées pour les trois personnages. Les effets au format SNES conservent leurs décalages de tuiles.
+
+**Sauvegarde.** Le point est à (216, 175). Sauvegarder après les soins avec huit Toniques en première position du sac de combat et cinq Mid Tonics en cinquième. La sauvegarde de test locale a pour SHA-256 `b2574908dfb358efb06108fc0d6795d0921469206313e4ba41472aeea1df6e62`. Aucun fichier de jeu ou de sauvegarde ajouté au dépôt.
+
+**Validation mGBA, ROM `229d2f6f`.** Deux parcours aux touches, sans modification de la mémoire du jeu. Le premier va de la fête au bureau du superviseur. Le second repart à froid de la sauvegarde du bureau, détruit les trois éléments du Dragon Tank, vérifie le gain de 500 G et retrouve le contrôle sur le pont `0x1C`. À la destruction du corps, Crono a 115 PV et Lucca 109 PV. La version installée sur le MiSTer reste `2e66268d`.
+
+Compilation Linux, SHA-256 `229d2f6f6f94e935a9c34fb3483c6eadbaf1359c2e9ffba0d6a50b9db44fa9c8`, 17 428 256 octets. `test_realgame.py` réussi, en-tête `0xB2=0x96`, complément `0xBD=0xF0`, EWRAM jusqu’à `0x02038944` (30 396 octets libres), IWRAM jusqu’à `0x0300613C` (7 620 octets pour la pile). Contrôle visuel des captures du couloir, des boucliers, du début et de la fin du combat et du pont. La sauvegarde du bureau a été créée en jeu pendant la mise au point, avant le dernier ajustement de caméra. La suite au-delà du pont reste à vérifier.
 
 ### Procès de Crono et prison de Guardia
 
