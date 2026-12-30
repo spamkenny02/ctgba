@@ -403,16 +403,8 @@ static bool holds_next_note(const MusicTrack *t)
     return false;
 }
 
-/* Keep the event interpreter in ROM. Inlining it into the IWRAM mixer costs
- * over 1 KiB of stack headroom without helping the hot sample loop. */
-__attribute__((noinline))
-static void advance_track(MusicTrack *t)
+static void advance_track_events(MusicTrack *t)
 {
-    if (!t->active) {
-        return;
-    }
-    step_track_modulation(t);
-
     if (t->ticks_left > 0u) {
         t->ticks_left--;
         if (t->ticks_left > 0u) {
@@ -624,6 +616,15 @@ static void advance_track(MusicTrack *t)
             break;
         }
     }
+}
+
+/* Keep the tick interpreter and modulation in ROM, outside the hot mix loop. */
+__attribute__((noinline))
+static void advance_track(MusicTrack *t)
+{
+    advance_track_events(t);
+    /* Commands for this tick take effect before fades, slides and pan move. */
+    if (t->active) { step_track_modulation(t); }
 }
 
 static void restart_dma_ring(void)
