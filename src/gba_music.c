@@ -329,11 +329,8 @@ static u32 pitch_to_step_q12(s32 pitch)
 
 static s32 compute_base_pitch(const MusicTrack *t, u8 note)
 {
-    /* Raw event and drum notes use the driver's ten-semitone offset. */
-    unsigned semitone = (u8)(note + t->transpose - 10);
-
-    int base   = (int)note_pitches[semitone % SEMITONES];
-    int octave = semitone / SEMITONES;
+    int base   = (int)note_pitches[note % SEMITONES];
+    int octave = note / SEMITONES;
     int coarse = (((int)t->tuning >> 8) + (int)t->detune) & 0xFF;
     int fine   = (int)(t->tuning & 0xFF);
     int pitch  = (coarse * base) >> 8;
@@ -563,19 +560,20 @@ static void advance_track_events(MusicTrack *t)
         case EVENT_NOTE: {
             u8 dur = t->fixed_length ? t->fixed_length : e->ticks;
             t->fixed_length = 0;
+            u8 raw_note = (u8)(t->octave + e->value);
             if (t->percussion) {
                 u8 d = e->value;
                 if (d < SONG_DRUMS) {
                     const SoundDrum *drum = &sound_songs[s_song_id].drums[d];
                     select_instrument(t, drum->instrument);
-                    t->note = drum->note;
+                    raw_note = drum->note;
                     if (drum->placed) {
                         fade_set(&t->pan, drum->pan);
                     }
                 }
-            } else {
-                t->note = (u8)(t->octave + e->value);
             }
+            /* A slide on a later tie uses this already transposed note. */
+            t->note = (u8)(raw_note + t->transpose - 10);
             key_on_track(t);
             t->slide_ticks = 0;
             start_pending_slide(t);

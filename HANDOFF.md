@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+La transposition est appliquée au déclenchement de la note. Un glissando lancé sur une liaison utilise la note mémorisée, même si une commande a changé la transposition entre les deux événements. Un diagnostic forcé ARM7TDMI confirme ce cas. Le build et la régression mGBA passent. Le test du titre détecte le début du signal à la frame 155 dans les deux émulateurs et 74 fenêtres consécutives avec du signal. La fidélité du mixage reste à mesurer.
+
 Les commandes globales de tempo et de hauteur utilisent maintenant des ratios signés séparés, immédiats ou progressifs. Un diagnostic forcé ARM7TDMI confirme qu'une commande combinée de −64 réduit une hauteur de 4 096 à 3 072 puis qu'un fondu de hauteur à +64 la porte à 6 144 en laissant le ratio de tempo intact. La commande de niveau musical est bornée à quatre bits par masque. Le build et la régression mGBA passent. EWRAM libre de 800 octets et pile libre de 4 768 octets.
 
 La reprise `KEEP` ajoute un tick d'attente aux pistes actives et relance les notes encore tenues depuis leur attaque, au lieu de reprendre leur position PCM au milieu d'un échantillon. Les voix déjà en relâchement restent silencieuses. Un diagnostic forcé ARM7TDMI confirme le curseur d'événement conservé, le tick supplémentaire et la remise à zéro de l'attaque d'une voix réellement active. La ligne d'écho repart toujours vide. Build et régression mGBA passent. ROM de 17 435 620 octets, EWRAM libre de 800 octets et pile libre de 4 792 octets.
