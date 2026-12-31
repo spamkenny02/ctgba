@@ -95,10 +95,10 @@ void gba_music_set_song_level(u8 level) { s_song_level = level; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
 static IntFade s_echo_volume, s_echo_feedback, s_echo_filter[ECHO_TAPS];
-static s16 s_echo_history[4];
+static s16 s_echo_history[2][4];
 /* One signed 16-bit delay line shared by both output channels. */
 enum { ECHO_MAX_SAMPLES = 4358 };
-static EWRAM_BSS s16 s_echo_line[ECHO_MAX_SAMPLES];
+static EWRAM_BSS s16 s_echo_line[2][ECHO_MAX_SAMPLES];
 static u16 s_echo_length, s_echo_pos;
 static bool s_echo_active;
 static u8  s_tempo_acc;
@@ -846,7 +846,8 @@ void gba_music_play_part(u8 song_id, bool second_part)
     s_echo_length = delay ? (u16)((delay * 268435u + 462u) / 924u) : 1u;
     s_echo_pos = 0;
     s_echo_active = false;
-    memset(s_echo_line, 0, s_echo_length * sizeof(*s_echo_line));
+    memset(s_echo_line[0], 0, s_echo_length * sizeof(s16));
+    memset(s_echo_line[1], 0, s_echo_length * sizeof(s16));
     fade_set(&s_echo_volume, 0);
     fade_set(&s_echo_feedback, 0);
     memset(s_echo_history, 0, sizeof(s_echo_history));
@@ -942,7 +943,7 @@ enum { MUSIC_CHUNK_SAMPLES = 32 };
  * In Q20 at the GBA timer rate, round the decrement to 7219 per sample. */
 enum { MUSIC_ENV_FULL = 1048576, MUSIC_RELEASE_Q20 = 7219 };
 static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
-static s32 s_echo_send[MUSIC_CHUNK_SAMPLES];
+static EWRAM_BSS s32 s_echo_send[2][MUSIC_CHUNK_SAMPLES];
 
 /* Q20 rise per 18,157 Hz sample for each SPC attack rate.
  * The maximum setting rises by half scale per 32 kHz sample. */
@@ -999,7 +1000,10 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 right = (shaped * gain_r) >> 8;
             s_mix_l[n] += left;
             s_mix_r[n] += right;
-            if (echo_send) { s_echo_send[n] += (left + right) >> 1; }
+            if (echo_send) {
+                s_echo_send[0][n] += left;
+                s_echo_send[1][n] += right;
+            }
         }
     } else {
         for (u32 n = 0; n < count; n++) {
@@ -1040,7 +1044,10 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 right = (shaped * gain_r) >> 8;
             s_mix_l[n] += left;
             s_mix_r[n] += right;
-            if (echo_send) { s_echo_send[n] += (left + right) >> 1; }
+            if (echo_send) {
+                s_echo_send[0][n] += left;
+                s_echo_send[1][n] += right;
+            }
         }
     }
     t->pos_q12 = pos; t->env_q20 = env; t->env_phase = (u8)phase;
@@ -1057,25 +1064,30 @@ static void mix_echo(u32 count)
     s32 tap2 = fade_val(&s_echo_filter[4]) + fade_val(&s_echo_filter[3]);
     s32 tap3 = fade_val(&s_echo_filter[2]) + fade_val(&s_echo_filter[1]);
     s32 tap4 = fade_val(&s_echo_filter[0]);
-    for (u32 n = 0; n < count; n++) {
-        s32 delayed = s_echo_line[pos];
-        s32 filtered = (delayed * tap0 + s_echo_history[0] * tap1 +
-                        s_echo_history[1] * tap2 + s_echo_history[2] * tap3 +
-                        s_echo_history[3] * tap4) >> 7;
-        s_echo_history[3] = s_echo_history[2];
-        s_echo_history[2] = s_echo_history[1];
-        s_echo_history[1] = s_echo_history[0];
-        s_echo_history[0] = (s16)delayed;
-        if (filtered > 32767) { filtered = 32767; }
-        if (filtered < -32768) { filtered = -32768; }
-        s32 next = s_echo_send[n] + ((filtered * feedback) >> 7);
-        if (next > 32767) { next = 32767; }
-        if (next < -32768) { next = -32768; }
-        s_echo_line[pos] = (s16)next;
-        if (++pos == length) { pos = 0; }
-        s32 wet = (filtered * volume) >> 7;
-        s_mix_l[n] += wet;
-        s_mix_r[n] += wet;
+    for (unsigned side = 0; side < 2; side++) {
+        s16 *line = s_echo_line[side];
+        s16 *history = s_echo_history[side];
+        s32 *mix = side == 0 ? s_mix_l : s_mix_r;
+        pos = s_echo_pos;
+        for (u32 n = 0; n < count; n++) {
+            s32 delayed = line[pos];
+            s32 filtered = (delayed * tap0 + history[0] * tap1 +
+                            history[1] * tap2 + history[2] * tap3 +
+                            history[3] * tap4) >> 7;
+            history[3] = history[2];
+            history[2] = history[1];
+            history[1] = history[0];
+            history[0] = (s16)delayed;
+            if (filtered > 32767) { filtered = 32767; }
+            if (filtered < -32768) { filtered = -32768; }
+            s32 next = s_echo_send[side][n] + ((filtered * feedback) >> 7);
+            if (next > 32767) { next = 32767; }
+            if (next < -32768) { next = -32768; }
+            line[pos] = (s16)next;
+            if (++pos == length) { pos = 0; }
+            s32 wet = (filtered * volume) >> 7;
+            mix[n] += wet;
+        }
     }
     s_echo_pos = (u16)pos;
 }
@@ -1128,7 +1140,10 @@ void gba_music_mix_frame(void)
         if (count > MUSIC_CHUNK_SAMPLES) { count = MUSIC_CHUNK_SAMPLES; }
         memset(s_mix_l, 0, count * sizeof(s32));
         memset(s_mix_r, 0, count * sizeof(s32));
-        if (s_echo_active) { memset(s_echo_send, 0, count * sizeof(s32)); }
+        if (s_echo_active) {
+            memset(s_echo_send[0], 0, count * sizeof(s32));
+            memset(s_echo_send[1], 0, count * sizeof(s32));
+        }
         for (u32 i = 0; i < SONG_TRACKS; i++) { mix_voice(&s_tracks[i], count); }
         if (s_echo_active) { mix_echo(count); }
         for (u32 n = 0; n < count; n++) {

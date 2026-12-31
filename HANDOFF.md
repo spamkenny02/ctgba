@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+La ligne de retard traite les deux canaux indépendamment en 16 bits. Les 15 616 octets réservés aux tables de combat couvrent les 15 232 octets utilisés. Le diagnostic forcé Field → Battle → Field passe au Canyon (lieu 0x71), avec captures inspectées. La régression principale et le test audio du titre passent. ROM de 17 428 132 octets, en-tête 0x96/checksum 0xF0, 692 octets EWRAM et 4 280 octets de pile libres. Le RMS médian reste à 381 contre 515 sur SNES. La fraction médiane latérale passe de 0,222 à 0,277 contre 0,126 sur SNES.
+
 Les commandes de filtre et leurs fondus pilotent maintenant la sortie et la réinjection de la ligne de retard mono. Les huit coefficients 32 kHz sont regroupés sur cinq positions à la cadence GBA. KEEP conserve les fondus de filtre et repart avec une ligne de retard vide. Le build et les deux tests headless passent. Les quatre captures de régression ont été inspectées. ROM de 17 436 996 octets, en-tête 0x96/checksum 0xF0, 704 octets EWRAM et 4 240 octets de pile libres.
 
 La décroissance ADSR et le maintien suivent désormais des coefficients Q20 indexés par cadence. Le pas est proportionnel au niveau courant plus 1/16 du plein niveau. Le mixeur approche la courbe par segments linéaires de 32 échantillons au plus et traite les transitions échantillon par échantillon. Le build et les deux tests headless passent. Les quatre PNG ont été inspectés. ROM de 17 436 324 octets, en-tête 0x96/checksum 0xF0, 800 octets EWRAM et 4 680 octets de pile libres.

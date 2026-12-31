@@ -6,8 +6,8 @@
 #include <string.h>
 
 /* Reserved EWRAM arena for active state allocations (assets stream XIP from ROM). */
-/* 24 KB arena: btlgfx_screen_state uses 15,232 B peak, leaving >9 KB headroom. */
-#define GBA_ARENA_BYTES (24u * 1024u)
+/* The GBA battle line tables need 15,232 bytes. */
+#define GBA_ARENA_BYTES 15616u
 
 __attribute__((section(".ewram"), aligned(4)))
 static u8 s_ewram_arena[GBA_ARENA_BYTES];
