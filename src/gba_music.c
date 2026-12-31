@@ -122,6 +122,11 @@ void gba_music_keep_song(void)
 {
     s_saved_song_valid = false;
     if (!s_playing || s_paused) { return; }
+    bool has_tracks = false;
+    for (unsigned i = 0; i < SONG_TRACKS; i++) {
+        has_tracks |= s_tracks[i].active != 0;
+    }
+    if (!has_tracks) { return; }
     memcpy(s_saved_song.tracks, s_tracks, sizeof(s_tracks));
     s_saved_song.tempo = s_tempo;
     s_saved_song.echo_volume = s_echo_volume;
@@ -809,6 +814,19 @@ void gba_music_play_part(u8 song_id, bool second_part)
         s_echo_volume = s_saved_song.echo_volume;
         s_echo_feedback = s_saved_song.echo_feedback;
         s_echo_active = s_saved_song.echo_active;
+        for (unsigned i = 0; i < SONG_TRACKS; i++) {
+            MusicTrack *track = &s_tracks[i];
+            if (!track->active) { continue; }
+            /* The reference resumes mid-tick and strikes held notes again. */
+            if (track->ticks_left < 65535u) { track->ticks_left++; }
+            if (track->pcm && track->env_phase > 0 && track->env_phase < 4) {
+                track->pos_q12 = 0;
+                track->env_q12 = 0;
+                track->env_phase = 1;
+            } else {
+                track->env_phase = 0;
+            }
+        }
         gba_music_fade_song(0, 16);
         gba_music_fade_song(16, 255);
         s_paused = false;
