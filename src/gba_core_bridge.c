@@ -12,6 +12,7 @@ extern void gba_music_play(u8 song_id);
 extern void gba_music_play_part(u8 song_id, bool second_part);
 extern void gba_music_keep_song(void);
 extern void gba_music_fade_song(u8 ticks, u8 volume);
+extern void gba_music_set_ratio(u8 ticks, s8 ratio, bool apply_tempo, bool apply_pitch);
 extern void gba_music_pause(bool pause);
 extern void gba_sfx_play(u8 sfx_id);
 
@@ -128,9 +129,14 @@ void SoundRequest(u8 command, u8 value_1, u8 value_2, u8 value_3)
     case SOUND_SONG_VOLUME:
         gba_music_fade_song(value_1, value_2);
         break;
+    case SOUND_TEMPO_AND_PITCH:
+    case SOUND_TEMPO:
+    case SOUND_PITCH:
+        gba_music_set_ratio(value_1, (s8)value_2, command != SOUND_PITCH, command != SOUND_TEMPO);
+        break;
     case SOUND_SONG_LEVEL: {
         extern void gba_music_set_song_level(u8 level);
-        gba_music_set_song_level(value_1);
+        gba_music_set_song_level(value_1 & 15u);
         break;
     }
     default:

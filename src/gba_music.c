@@ -102,6 +102,7 @@ static u16 s_echo_length, s_echo_pos;
 static bool s_echo_active;
 static u8  s_tempo_acc;
 static IntFade s_song_mix;
+static IntFade s_tempo_ratio, s_pitch_ratio;
 static u8 s_mix_steps_left;
 enum { SONG_MIX_FADE_STEPS = 7 };
 static bool s_paused;
@@ -350,8 +351,40 @@ static s32 compute_base_pitch(const MusicTrack *t, u8 note)
 
 static void update_track_pitch(MusicTrack *t)
 {
-    s32 p = (t->base_pitch_q8 >> 8) + t->vib_offset;
+    s32 p = (u16)((t->base_pitch_q8 >> 8) + t->vib_offset);
+    s32 ratio = fade_val(&s_pitch_ratio);
+    if (ratio > 0) { p += 2 * ((p * ratio) >> 8); }
+    if (ratio < 0) { p = (p * (256 + ratio)) >> 8; }
     t->step_q12 = pitch_to_step_q12(p);
+}
+
+static void refresh_song_pitches(void)
+{
+    for (unsigned i = 0; i < SONG_TRACKS; i++) {
+        if (s_tracks[i].active) { update_track_pitch(&s_tracks[i]); }
+    }
+}
+
+void gba_music_set_ratio(u8 ticks, s8 ratio, bool apply_tempo, bool apply_pitch)
+{
+    if (apply_tempo) {
+        s_tempo_ratio.level = fade_val(&s_tempo_ratio) * 256;
+        fade_start(&s_tempo_ratio, ratio, ticks);
+    }
+    if (apply_pitch) {
+        s_pitch_ratio.level = fade_val(&s_pitch_ratio) * 256;
+        fade_start(&s_pitch_ratio, ratio, ticks);
+        if (!ticks) { refresh_song_pitches(); }
+    }
+}
+
+__attribute__((noinline))
+static void step_global_mix_fades(void)
+{
+    s_mix_steps_left = SONG_MIX_FADE_STEPS;
+    if (fade_tick(&s_song_mix)) { refresh_song_gains(); }
+    fade_tick(&s_tempo_ratio);
+    if (fade_tick(&s_pitch_ratio)) { refresh_song_pitches(); }
 }
 
 static void start_pending_slide(MusicTrack *t)
@@ -775,6 +808,8 @@ void gba_music_init(void)
     s_playing = false;
     s_saved_song_valid = false;
     fade_set(&s_song_mix, 255);
+    fade_set(&s_tempo_ratio, 0);
+    fade_set(&s_pitch_ratio, 0);
     s_mix_steps_left = SONG_MIX_FADE_STEPS;
     fade_set(&s_tempo, 94);
 
@@ -829,6 +864,7 @@ void gba_music_play_part(u8 song_id, bool second_part)
         }
         gba_music_fade_song(0, 16);
         gba_music_fade_song(16, 255);
+        refresh_song_pitches();
         s_paused = false;
         s_playing = true;
         return;
@@ -1013,11 +1049,17 @@ void gba_music_mix_frame(void)
     while (offset < MUSIC_BUF_SAMPLES) {
         if (s_tick_acc <= 0) {
             s_tick_acc += STEP_PERIOD_M;
-            if (s_song_mix.ticks_left && --s_mix_steps_left == 0) {
-                s_mix_steps_left = SONG_MIX_FADE_STEPS;
-                if (fade_tick(&s_song_mix)) { refresh_song_gains(); }
+            if (--s_mix_steps_left == 0) { step_global_mix_fades(); }
+            s32 tempo = (u8)fade_val(&s_tempo);
+            s32 ratio = fade_val(&s_tempo_ratio);
+            if (ratio > 0) {
+                tempo += 2 * ((tempo * ratio) >> 8);
+                if (tempo > 255) { tempo = 255; }
+            } else if (ratio < 0) {
+                tempo = (tempo * (256 + ratio)) >> 8;
+                if (!tempo) { tempo = 1; }
             }
-            u16 sum = (u16)s_tempo_acc + (u8)fade_val(&s_tempo);
+            u16 sum = (u16)(s_tempo_acc + tempo);
             s_tempo_acc = (u8)sum;
             if (sum > 255) {
                 for (u32 i = 0; i < SONG_TRACKS; i++) {

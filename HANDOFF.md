@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Les commandes globales de tempo et de hauteur utilisent maintenant des ratios signés séparés, immédiats ou progressifs. Un diagnostic forcé ARM7TDMI confirme qu'une commande combinée de −64 réduit une hauteur de 4 096 à 3 072 puis qu'un fondu de hauteur à +64 la porte à 6 144 en laissant le ratio de tempo intact. La commande de niveau musical est bornée à quatre bits par masque. Le build et la régression mGBA passent. EWRAM libre de 800 octets et pile libre de 4 768 octets.
+
 La reprise `KEEP` ajoute un tick d'attente aux pistes actives et relance les notes encore tenues depuis leur attaque, au lieu de reprendre leur position PCM au milieu d'un échantillon. Les voix déjà en relâchement restent silencieuses. Un diagnostic forcé ARM7TDMI confirme le curseur d'événement conservé, le tick supplémentaire et la remise à zéro de l'attaque d'une voix réellement active. La ligne d'écho repart toujours vide. Build et régression mGBA passent. ROM de 17 435 620 octets, EWRAM libre de 800 octets et pile libre de 4 792 octets.
 
 `SOUND_SONG_VOLUME` pilote maintenant le niveau de la couche musicale. Les fondus avancent tous les sept pas de 5,25 ms. La reprise `KEEP` remonte de 16 à 255 en 16 pas de fondu. Un diagnostic forcé ARM7TDMI confirme ces deux bornes et la mise à zéro immédiate par commande. Le niveau zéro ne stoppe pas le séquenceur GBA. Le build, la régression et le test de continuité du titre passent. Pile IWRAM libre de 4 792 octets et EWRAM libre de 800 octets.
