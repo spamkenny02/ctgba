@@ -4,10 +4,15 @@
  */
 #include "gba_platform.h"
 #include "input/pads.h"
+#include "system/game.h"
+#include "system/system.h"
+#include "menu/menu.h"
+
 #include "sound/sound.h"
 #include "nshvc/nshvc.h"
 #include <tonc.h>
 
+extern void FieldFrameWork(void);
 extern void gba_music_play(u8 song_id);
 extern void gba_music_play_part(u8 song_id, bool second_part);
 extern void gba_music_keep_song(void);
@@ -32,8 +37,9 @@ static Buttons gba_keys_to_snes(u16 gba_keys)
     if (gba_keys & KEY_RIGHT)  { b |= BUTTON_RIGHT; }
     if (gba_keys & KEY_START)  { b |= BUTTON_START; }
     if (gba_keys & KEY_SELECT) { b |= BUTTON_SELECT; }
-    /* Chord L+R = X (Menu), B+SELECT = Y for 10-button SNES parity on GBA. */
-    if ((gba_keys & (KEY_L | KEY_R)) == (KEY_L | KEY_R)) { b |= BUTTON_X; }
+    /* Leave the shoulders independent at the Arris password console. */
+    if ((gba_keys & (KEY_L | KEY_R)) == (KEY_L | KEY_R) &&
+        game.arrival.place != 0xd8) { b |= BUTTON_X; }
     return b;
 }
 
@@ -41,8 +47,19 @@ void pads_read(void)
 {
     Buttons now = gba_keys_to_snes(gba_input_held());
     buttons.before = buttons.held;
-    buttons.held = now;
     buttons.bare = now;
+    /* Field movement runs before MenuReadPad translates this frame.
+     * Mirror the configured dash action without changing the raw event keys. */
+    if (now & BUTTONS_DIRECTIONS) {
+        const FrameWork *fw = system_frame_work_now();
+        if (fw && fw->run == FieldFrameWork) {
+            u8 binding = game.settings.buttons[3];
+            Buttons dash = (binding & 0xf0u) | ((binding & 15u) << 12);
+            now &= ~WORK_DASH;
+            if (dash && (buttons.bare & dash) == dash) { now |= WORK_DASH; }
+        }
+    }
+    buttons.held = now;
     buttons.pressed = (Buttons)(now & (Buttons)~buttons.before);
     buttons.repeating = buttons.pressed;
 }

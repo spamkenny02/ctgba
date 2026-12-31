@@ -119,6 +119,39 @@ def silhouette_score(reference, candidate):
     return 2 * precision * recall / max(0.0001, precision + recall)
 
 
+def check_native_print():
+    """The default title draws credits at GBA resolution on BG0."""
+    p = GbaProbe()
+    try:
+        last = 0
+        for frame, rows in ((180, (13, 15, 17)), (300, ()), (1800, (16,))):
+            # Check all three RGB5 channels of the native credit ink.
+            for tick, level in ((152, 0), (160, 10), (164, 18), (168, 26), (172, 31),
+                                (248, 31), (252, 26), (256, 18), (260, 10), (268, 0)):
+                if last < tick < frame:
+                    p.gba.run(tick - last)
+                    last = tick
+                    ink, = struct.unpack_from("<H", p.snapshot(), 0x800 + (14 * 16 + 2) * 2)
+                    assert ink == level * 0x421, (tick, level, ink)
+            p.gba.run(frame - last)
+            last = frame
+            p.gba.screenshot(f"title_readable_{frame}.png")
+            raw = p.snapshot()
+            for row in rows:
+                # Eleven white scanlines with an unlit margin above and below.
+                lines = []
+                for y in range(row * 8, row * 8 + 16):
+                    pixels = p.gba.last_rgb[y * 720:(y + 1) * 720]
+                    lines.append(sum(min(pixels[i:i+3]) >= 240 for i in range(0, 720, 3)))
+                assert all(n >= 10 for n in lines[2:13]), (frame, row, lines)
+            if not rows:
+                start = p.VRAM_BASE + 22 * 2048
+                assert not any(v & 1023 for v in struct.unpack_from("<640H", raw, start))
+        print("[PASS] Native intro credits, 11 visible lines per glyph row")
+    finally:
+        p.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snes-rom", type=Path, default=BASE / "../../references/Chrono Trigger (USA).sfc")
@@ -136,7 +169,11 @@ def main():
     probe = GbaProbe()
     trace = {}
     try:
+        # Select during startup requests the cartridge artwork for the exact audit.
+        probe.gba.keys.add(ht.BTN_SELECT)
         for frame in range(1, LAST_FRAME + 1):
+            if frame == 100:
+                probe.gba.keys.discard(ht.BTN_SELECT)
             probe.gba.run(1)
             raw = probe.snapshot()
             trace[frame] = read_intro(probe, raw)
@@ -254,6 +291,7 @@ def main():
         assert sum(foreground(gba).histogram()[1:]) > 25, "Missing copyright artwork"
         assert different_rgb5_pixels(ref, gba) == 0, "Copyright differs from the original artwork"
     print("[PASS] SNES state/visual comparison, copyright, attract return, menu and Field entry")
+    check_native_print()
 
 
 if __name__ == "__main__":

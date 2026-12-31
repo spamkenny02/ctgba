@@ -10,8 +10,6 @@
 #include <tonc.h>
 
 extern void gba_music_play(u8 song_id);
-extern void gba_music_mix_frame(void);
-extern void gba_music_suspend_output(void);
 
 enum { TITLE_TASKS = 16, TITLE_REGIONS = 12, WORD_COLUMNS = 33,
        WORD_FIRST_TILE = 316, TITLE_SAMPLE_PHASES = 49,
@@ -47,6 +45,8 @@ typedef struct TitleIntro {
     TitleDraw pending[TITLE_REGIONS], shown[TITLE_REGIONS];
     s16 along, aside, pend_scroll_y;
     s16 shown_along, shown_aside, shown_pend_scroll_y;
+    u8 credit;
+    bool original_print;
 } TitleIntro;
 static TitleIntro s_title_intro;
 
@@ -300,7 +300,9 @@ static void step_intro(void)
     s_title_intro.pending_count = 0;
     u8 tasks[TITLE_TASKS];
     memcpy(tasks, s_title_intro.tasks, sizeof tasks);
-    for (unsigned i = 0; i < TITLE_TASKS; i++) { run_routine(tasks[i]); }
+    for (unsigned i = 0; i < TITLE_TASKS; i++) {
+        if (tasks[i]) { run_routine(tasks[i]); }
+    }
     s_title_intro.frame++;
 }
 
@@ -426,8 +428,13 @@ static void render_intro(bool has_save, u8 cursor)
     /* Publish the preceding frame's native draw list. Recording inside the
      * tasks preserves both their OAM order and their point-in-frame state:
      * the emblem task runs before its motion task, groups move before draw. */
+    u8 credit = 0;
     for (unsigned i = 0; i < t->shown_count; i++) {
         const TitleDraw *draw = &t->shown[i];
+        if (!t->original_print && draw->region >= 3 && draw->region <= 6) {
+            credit = draw->region >= 5 ? 1 : 2;
+            continue;
+        }
         if (t->menu && (draw->region == 3 || draw->region == 4)) { continue; }
         draw_region(&index,draw->region,draw->x,draw->y);
     }
@@ -436,6 +443,19 @@ static void render_intro(bool has_save, u8 cursor)
     for (unsigned i = index; i < t->object_count; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
     t->object_count = (u8)index;
     if (t->menu) { gba_ui_title_menu(has_save,cursor); }
+    else if (t->credit != credit) {
+        gba_ui_title_credit(credit);
+        t->credit = credit;
+    }
+    if (!t->menu && credit == 1) {
+        /* Fade just the native credit ink over 16 frames at each end.
+         * The pendulum and the original script keep their own timing. */
+        int frames = t->late_frames;
+        if (frames > 55) { frames = 110 - frames; }
+        if (frames < 0) { frames = 0; }
+        unsigned ink = frames >= 16 ? 31u : (unsigned)frames * 2u;
+        pal_bg_mem[14 * 16 + 2] = RGB15(ink, ink, ink);
+    }
 }
 
 static void finish_intro(void)
@@ -496,9 +516,9 @@ static void set_up_title(void)
     for (unsigned i = 0; i < 5; i++) { t->group_x[i] = 0x5A0; }
     t->at = scene_script_starts[SCRIPT_TITLE]; run_script();
     /* Separate boot/loading hold from the native script's animation clock. */
-    /* Boot and artwork assembly take ~32 hardware frames on ARM7TDMI. Together
+    /* With the unused field list removed, boot and artwork take 31 frames. Together
      * with this hold, the first animated frame matches SNES boot f155. */
-    t->startup_left = 122;
+    t->startup_left = 123;
     memset(t->region_phase,255,sizeof t->region_phase);
     memset(t->word_phase,255,sizeof t->word_phase);
     gba_video_set_brightness(0);
@@ -510,14 +530,18 @@ bool gba_run_title_screen(void)
     extern bool gba_save_exists(void);
     extern void gba_run_title_demo(void);
 restart_title:
-    gba_music_suspend_output();
     set_up_title();
     bool has_save = gba_save_exists();
     u8 cursor = 0;
     u16 idle = 0;
     bool music_started = false;
     for (;;) {
-        VBlankIntrWait(); gba_input_poll();
+        VBlankIntrWait();
+        u16 keys = gba_input_poll();
+        /* Hold Select during boot for the unmodified SNES print comparison. */
+        if (s_title_intro.startup_left && (keys & KEY_SELECT)) {
+            s_title_intro.original_print = true;
+        }
         u16 hit = gba_input_pressed();
         if (!s_title_intro.menu && (hit & (KEY_A|KEY_START|KEY_B|KEY_UP|KEY_DOWN))) {
             finish_intro(); idle = 0;
@@ -528,9 +552,9 @@ restart_title:
             if (hit) { idle = 0; }
             else if (++idle >= 720) { break; }
         }
-        /* Prime the FIFO during the last held frame. The first audible
+        /* Prime the FIFO before the animation starts. The first audible
          * frame then coincides with the start of the title animation. */
-        if (!music_started && (s_title_intro.startup_left <= 1 || s_title_intro.menu)) {
+        if (!music_started && (s_title_intro.startup_left <= 3 || s_title_intro.menu)) {
             gba_music_play(TITLE_MUSIC_ID); music_started = true;
         }
         if (!s_title_intro.menu) {
@@ -538,15 +562,13 @@ restart_title:
             else { gba_video_set_brightness(15); step_intro(); }
         }
         render_intro(has_save,cursor);
-        if (music_started) { gba_music_mix_frame(); }
         gba_video_vblank_flush();
         if (s_title_intro.leaving) { break; }
     }
     for (s16 light = 15; light >= 0; light--) {
         VBlankIntrWait(); gba_video_set_brightness((u8)light);
-        gba_music_mix_frame(); gba_video_vblank_flush();
+        gba_video_vblank_flush();
     }
-    gba_music_suspend_output();
     gba_ui_clear(); hide_oam(); REG_DISPCNT &= ~DCNT_WIN0;
     if (s_title_intro.leaving || idle >= 720) {
         gba_run_title_demo(); goto restart_title;

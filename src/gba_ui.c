@@ -169,8 +169,11 @@ static void fmt_u16(char *out, u32 val)
     out[n] = '\0';
 }
 
+static bool title_ready;
+
 void gba_ui_init(void)
 {
+    title_ready = false;
     /* Palette bank 15: 0=transparent, 1=Chrono deep blue, 2=crisp white, 3=light blue border. */
     pal_bg_mem[UI_PALBANK * 16u + 0u] = RGB15(0, 0, 0);
     pal_bg_mem[UI_PALBANK * 16u + 1u] = RGB15(2, 4, 14);
@@ -270,17 +273,96 @@ void gba_ui_dialog(const char *l1, const char *l2, const char *l3)
     if (l3 != NULL) { gba_ui_put_str(2, 17, l3); }
 }
 
-void gba_ui_title_menu(bool has_save, u8 cursor)
+/* Title only. Two 8x8 tiles per glyph. The 7x11 capitals have two-pixel
+ * stems and a clear column between letters even on the original LCD. */
+static const u8 title_rows[][11] = {
+    {24,60,102,102,102,126,126,102,102,102,102}, /* A */
+    {60,102,98,96,96,96,96,96,98,102,60},       /* C */
+    {126,126,96,96,96,124,96,96,96,126,126},    /* E */
+    {60,60,24,24,24,24,24,24,24,60,60},         /* I */
+    {96,96,96,96,96,96,96,96,96,126,126},       /* L */
+    {99,99,115,115,123,107,111,103,103,99,99},  /* N */
+    {62,99,99,99,99,99,99,99,99,99,62},         /* O */
+    {124,126,99,99,99,126,124,96,96,96,96},     /* P */
+    {124,126,99,99,99,126,124,108,102,99,99},   /* R */
+    {126,126,24,24,24,24,24,24,24,24,24},       /* T */
+    {99,99,99,99,99,99,99,99,99,99,62},         /* U */
+    {99,99,99,99,99,99,54,54,28,28,8},          /* V */
+    {64,96,112,120,124,126,124,120,112,96,64},  /* cursor */
+    {124,102,99,99,102,124,102,99,99,102,124},   /* B */
+    {120,124,102,99,99,99,99,99,102,124,120},    /* D */
+    {62,99,97,96,96,111,99,99,99,99,62},         /* G */
+    {99,99,99,99,99,127,99,99,99,99,99},         /* H */
+    {99,119,119,127,107,107,99,99,99,99,99},     /* M */
+    {62,99,99,99,99,99,99,107,102,62,3},         /* Q */
+    {62,99,96,96,112,62,7,3,3,99,62},            /* S */
+    {99,99,99,54,54,28,8,8,8,8,8},              /* Y */
+    {12,24,24,48,48,48,48,48,24,24,12},          /* ( */
+    {48,24,24,12,12,12,12,12,24,24,48},          /* ) */
+    {24,56,120,24,24,24,24,24,24,126,126},       /* 1 */
+    {62,99,99,99,99,63,3,3,3,102,60},           /* 9 */
+    {127,96,96,96,124,102,3,3,3,99,62},          /* 5 */
+    {0,0,0,0,0,0,0,0,0,24,24},                  /* . */
+    {0,0,0,0,0,0,0,0,24,24,48},                 /* , */
+    {28,34,65,93,81,81,81,93,65,34,28},          /* copyright */
+};
+#define TITLE_GLYPH  65u
+
+static void title_line(u32 row, const char *label, bool selected, bool credit)
+{
+    const char *letters = "ACEILNOPRTUV>BDGHMQSY()195.,@";
+    u32 start = credit ? (30u - strlen(label)) / 2u : 7u;
+    u16 bank = (credit ? 14u : UI_PALBANK) << 12;
+    for (u32 col = 0; *label; col++, label++) {
+        if (*label == ' ' || (*label == '>' && !selected)) { continue; }
+        const char *at = strchr(letters, *label);
+        if (!at) { continue; }
+        u32 first = TITLE_GLYPH + 2u * (u32)(at - letters);
+        u32 pos = row * 32u + start + col;
+        se_mem[UI_SBB][pos] = bank | first;
+        se_mem[UI_SBB][pos + 32u] = bank | (first + 1u);
+    }
+}
+
+static void prepare_title_font(void)
+{
+    /* The menu shares CBB2 with the Field text canvas, so prepare it only
+     * on entry, before the first scene starts. */
+    if (!title_ready) {
+        for (u32 i = 0; i < sizeof title_rows / sizeof title_rows[0]; i++) {
+            u8 rows[16] = {0};
+            for (u32 y = 0; y < 11u; y++) { rows[y + 2u] = title_rows[i][y] << 1; }
+            write_4bpp_tile(TITLE_GLYPH + 2u * i, rows);
+            write_4bpp_tile(TITLE_GLYPH + 2u * i + 1u, rows + 8);
+        }
+        title_ready = true;
+    }
+}
+
+void gba_ui_title_credit(u8 page)
 {
     gba_ui_clear();
-    if (has_save) {
-        gba_ui_box(5, 14, 20, 4);
-        gba_ui_put_str(7, 15, cursor == 0 ? "> NOUVELLE PARTIE" : "  NOUVELLE PARTIE");
-        gba_ui_put_str(7, 16, cursor == 1 ? "> CONTINUER"       : "  CONTINUER");
+    if (!page) { return; }
+    prepare_title_font();
+    pal_bg_mem[14 * 16 + 1] = RGB15(0, 0, 0);
+    pal_bg_mem[14 * 16 + 2] = RGB15(31, 31, 31);
+    if (page == 1) {
+        title_line(13, "CHRONO TRIGGER (TM)", true, true);
+        title_line(15, "@ 1995 SQUARE CO., LTD.", true, true);
+        title_line(17, "LICENSED BY NINTENDO", true, true);
     } else {
-        gba_ui_box(5, 14, 20, 3);
-        gba_ui_put_str(7, 15, "> NOUVELLE PARTIE");
+        title_line(16, "@ 1995 SQUARE", true, true);
     }
+}
+
+void gba_ui_title_menu(bool has_save, u8 cursor)
+{
+    prepare_title_font();
+    gba_ui_clear();
+    u32 top = has_save ? 13u : 14u;
+    gba_ui_box(5, top, 20, has_save ? 6u : 4u);
+    title_line(top + 1u, "> NOUVELLE PARTIE", !has_save || cursor == 0, false);
+    if (has_save) { title_line(top + 3u, "> CONTINUER", cursor == 1, false); }
 }
 
 void gba_ui_menu(const GbaSaveData *s, u16 place_id, u8 song_id, bool music_paused,

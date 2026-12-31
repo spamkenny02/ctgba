@@ -4,6 +4,7 @@ from pathlib import Path
 
 import headless_test as ht
 from gba_probe import GbaProbe
+from test_leene_progress import walk_to
 from test_sram_roundtrip import fw, set_sram
 
 
@@ -29,12 +30,16 @@ def replay(p, save):
     assert p.read_u8(story, raw) == 21
     before = p.read_u32(money, raw)
     gba.screenshot("yakra_save.png")
-    gba.tap(ht.BTN_RIGHT, hold=390, wait=0)
+    # Align with the actual door even when field update rates change.
+    walk_to(p, ht.BTN_RIGHT, 128)
     gba.tap(ht.BTN_UP, hold=2100, wait=0)
     assert p.read_u16(p.syms["s_last_place"]) == 0xC6
     gba.screenshot("yakra_leene.png")
     for _ in range(90):
         gba.tap(ht.BTN_A, hold=25, wait=100)
+        raw = p.snapshot()
+        if fw(p, raw) == "BattleGfxFrameWork" and health(p, raw)[3] == 920:
+            break
     raw = p.snapshot()
     assert fw(p, raw) == "BattleGfxFrameWork"
     assert health(p, raw)[3] == 920, health(p, raw)
@@ -52,14 +57,23 @@ def fight(p):
     gba = p.gba
     menu = p.syms["battle_menu"]
     targets = p.syms["battle_targets"]
-    cooldown = 0
     blank = p.VRAM_BASE + 2 * 16384 + 255 * 32
     dissolve = False
     healed = False
     previous = health(p, p.snapshot())
-    for step in range(1200):
+    # Each iteration now sends one button, including item navigation.
+    # Avoid ordering two heals while the first one is still animating.
+    stock = p.syms["battle_items"] + 3
+    previous_stock = p.read_u8(stock)
+    next_heal = 0
+    for step in range(2400):
         raw = p.snapshot()
         hp = health(p, raw)
+        remaining = p.read_u8(stock, raw)
+        if remaining < previous_stock:
+            next_heal = step + 45
+            print("Tonic used, remaining", remaining, flush=True)
+        previous_stock = remaining
         if any(hp[i] - previous[i] == 50 for i in range(3)) and not healed:
             print("Tonic +50", previous[:3], hp[:3])
             healed = True
@@ -76,23 +90,22 @@ def fight(p):
             assert healed, "No 50 HP Tonic observed"
             print("Field", hp[:4])
             return
-        # A ready command window, no target selection in progress.
+        # Follow the panel after each press. During an attack the same
+        # arrows move a target, even when the command level is still zero.
         active = p.read_u8(menu + 9, raw)
         low = min((i for i in range(3) if hp[i]), key=hp.__getitem__, default=None)
-        if (low is not None and hp[low] <= 70 and hp[3] > 45 and step >= cooldown
-                and active < 3 and p.read_u8(menu + 8, raw)
-                and not p.read_u8(menu + 11, raw) and not p.read_u8(menu + 12, raw)):
-            print("Tonic", active, low, hp[:4], flush=True)
-            for _ in range(2):
-                gba.tap(ht.BTN_DOWN, hold=20, wait=60)
-            for _ in range(2):
-                gba.tap(ht.BTN_A, hold=25, wait=140)
-            for _ in range(3):
-                if p.read_u8(targets + 21) == low:
-                    break
-                gba.tap(ht.BTN_RIGHT, hold=20, wait=90)
-            cooldown = step + 14
-        gba.tap(ht.BTN_A, hold=25, wait=100)
+        button = ht.BTN_A
+        if active < 3 and low is not None and p.read_u8(menu + 8, raw):
+            if p.read_u8(targets, raw):
+                selected = p.read_u8(targets + 21, raw)
+                if selected < 3 and selected != low:
+                    button = ht.BTN_RIGHT
+            elif p.read_u8(menu + 11, raw) == 0:
+                command = p.read_u8(menu + 16 + active, raw)
+                # The first inventory entry in this save is a Tonic.
+                if remaining and step >= next_heal and hp[low] <= 70 and hp[3] > 45 and command != 2:
+                    button = ht.BTN_UP if command == 0 else ht.BTN_DOWN
+        gba.tap(button, hold=25, wait=100)
     raise AssertionError("Battle timeout")
 
 

@@ -18,7 +18,7 @@ $cflags = @(
 $objs = @(
     "build/real_main.o", "build/gba_state.o", "build/gba_video.o", "build/gba_input.o",
     "build/gba_data.o", "build/gba_picture.o", "build/gba_tunnel.o", "build/gba_core_bridge.o", "build/gba_native_stubs.o",
-    "build/gba_realgame_shims.o", "build/gba_field_rom.o", "build/gba_ui.o", "build/party_rom.o",
+    "build/gba_realgame_shims.o", "build/gba_sprite_list.o", "build/gba_field_rom.o", "build/gba_ui.o", "build/party_rom.o",
     "build/gba_title_screen.o", "build/gba_title_samples.o", "build/title_assets.o", "build/title_logo.o",
     "build/gba_data_pack.o", "build/gba_data_index.o", "build/gba_datapack_rom.o",
     "build/gba_music.o", "build/gba_sound_tables.o", "build/sound_rom.o",
@@ -28,7 +28,7 @@ $objs = @(
     "build/world_obj/text_inserts.o", "build/world_obj/text_reader.o", "build/world_obj/text_start.o",
     "-Wl,--start-group",
     "build/libct_field.a", "build/libct_battle.a", "build/libct_btlgfx.a", "build/libct_menu.a", "build/libct_world.a", "build/libct_scene.a", "build/libct_data.a",
-    "-Wl,--end-group", "-Wl,--wrap=BattleGiveBackPoints"
+    "-Wl,--end-group", "-Wl,--wrap=BattleGiveBackPoints", "-Wl,--wrap=FieldSpritesShow,--wrap=BattleGfxShowScreen", "-Wl,--wrap=MapSetTile,--wrap=MapCopyBlock,--wrap=MapLayersLoad,--wrap=MapTreasuresPlane"
 )
 
 Push-Location $root
@@ -37,7 +37,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc -mcpu=arm7tdmi -mthumb -c src/gba_title_samples.S -o build/gba_title_samples.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    foreach ($src in @("real_main", "gba_state", "gba_ui", "gba_data_pack", "gba_data_index", "gba_picture", "gba_tunnel", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
+    foreach ($src in @("real_main", "gba_state", "gba_video", "gba_ui", "gba_data_pack", "gba_data_index", "gba_picture", "gba_tunnel", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_sprite_list", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
         & $cc @cflags -c "src/$src.c" -o "build/$src.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
@@ -45,11 +45,21 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -c "src/gba_race.c" -o "build/race_load.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -DSceneRaceShowScroll=gba_native_SceneRaceShowScroll -c "../ct/src/scene/race_view.c" -o "build/race_view.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_scene.a build/race_load.o build/race_view.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc @cflags -DSceneMapPut=gba_native_SceneMapPut -c "../ct/src/scene/scene_video.c" -o "build/scene_video.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/scene_video.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    & $cc @cflags -include "include/gba_battle_lines.h" -c "../ct/src/btlgfx/btlgfx_screen_state.c" -o "build/btlgfx_screen_state.o"
+    & $cc @cflags -include "include/gba_field_lines.h" -c "../ct/src/field/screen_lines.c" -o "build/screen_lines.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_field.a build/screen_lines.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -c "src/gba_battle_lines.c" -o "build/btlgfx_screen_state.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_btlgfx.a build/btlgfx_screen_state.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

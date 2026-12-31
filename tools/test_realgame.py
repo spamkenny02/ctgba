@@ -101,6 +101,9 @@ def main() -> None:
         assert probe.read_u8(probe.syms["s_title_intro"] + 122), "Intro skip did not open the menu promptly"
         gba.screenshot(str(OUT / "reg_01b_title_menu.png"))
         assert probe.read_u32(probe.syms["s_cur_framework"]) == 0, "Skip unexpectedly entered gameplay"
+        # Measure New Game separately from the quiet opening pendulum.
+        gba.audio_n = 0
+        gba.audio_sq = 0.0
         gba.tap(8, hold=6, wait=20)
         gba.run(500)
         raw = probe.snapshot()
@@ -108,16 +111,50 @@ def main() -> None:
         assert framework >= 0x08000000, "Field framework not installed"
         run = struct.unpack_from("<I", gba.rom_data, framework - 0x08000000)[0] & ~1
         assert probe.addr_to_sym.get(run) == "FieldFrameWork", "New Game did not enter FieldFrameWork"
+        assert gba.audio_rms() > 0, "Audio stopped during the Field load"
+        # The IRQ mixer keeps playing through map loading. Measure the house
+        # while the first dialogue is visible, excluding the black transition.
+        step = probe.syms["dialogue"]
+        for elapsed in range(1200):
+            if probe.read_u8(step) != 0:
+                break
+            gba.run(1)
+        else:
+            raise AssertionError("House dialogue did not start")
+        gba.audio_n = gba.audio_sq = 0
+        gba.run(500)
         game_rms = gba.audio_rms()
+        assert game_rms > 1500.0, f"Game audio too quiet: {game_rms}"
+        print(f"[PASS] Field dialogue after {elapsed + 500} frames, RMS={game_rms:.1f}")
+
+        # Wait for the second page itself. Fixed taps can reach the naming
+        # menu, whose transition also changes the screen hash.
+        waiting = 4  # DIALOGUE_WAITS in field_frame.h
+        for _ in range(600):
+            if probe.read_u8(step) == waiting:
+                break
+            gba.run(1)
+        else:
+            raise AssertionError("MOM did not finish the first page")
         p_house = OUT / "reg_02_house.png"
         gba.screenshot(str(p_house))
-        assert game_rms > 1500.0, f"Game audio too quiet: {game_rms}"
+        assert any(gba.last_rgb), "House is still black"
         h1 = hashlib.md5(p_house.read_bytes()).hexdigest()[:10]
-        print(f"[PASS] Real FieldRunPlace active, RMS={game_rms:.1f}, hash={h1}")
-
-        # 3. Advance real MOM dialogue with A
-        for _ in range(6):
-            gba.tap(8, hold=6, wait=45)
+        gba.tap(8, hold=6, wait=0)
+        left_page = False
+        for _ in range(600):
+            gba.run(1)
+            raw = probe.snapshot()
+            state = probe.read_u8(step, raw)
+            assert probe.read_u32(probe.syms["s_cur_framework"], raw) == framework
+            assert state != 0, "MOM closed before the second page"
+            if state != waiting:
+                left_page = True
+            elif left_page:
+                gba.run(8)  # allow the final glyphs to reach VRAM
+                break
+        else:
+            raise AssertionError("MOM did not reach the second page")
         p_page2 = OUT / "reg_03_page2.png"
         gba.screenshot(str(p_page2))
         h2 = hashlib.md5(p_page2.read_bytes()).hexdigest()[:10]

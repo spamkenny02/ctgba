@@ -1,6 +1,6 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-[Dernière validation et sauvegardes avant et après Yakra](#victoire-contre-yakra)
+[Robo](#robo-au-dôme-de-proto) · [Guardian](#guardian-du-dôme-darris) · [2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
@@ -67,6 +67,271 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
 
+### Robo au dôme de Proto
+
+La ROM Linux `dbba1ad3f212a57de6ef96ccbd02bd41b7c54d73c71ebf27a440f3f3ba906c2e` occupe 17 425 200 octets. En-tête B2=96 et BD=F0. Fin EWRAM 02038C94, soit 29 548 octets libres. Fin des données IWRAM 0300613C, soit 7 620 octets pour la pile. Reconstruction complète et lien incrémental identiques. Les tests `test_realgame.py`, `test_sram_integrity.py` et `test_sram_roundtrip.py` passent. La construction PowerShell a été adaptée et reste à vérifier sous Windows.
+
+Le parcours mGBA part du premier emplacement après le Guardian. Il utilise les touches, sauvegarde par le menu et redémarre entre les étapes. Les durées des commandes sont calées sur cette ROM Linux et ces sauvegardes. Seule la première commande rejoue tout le trajet.
+
+```sh
+python3 tools/test_proto.py /chemin/savguardian.sav
+python3 tools/test_proto.py /chemin/savdoan.sav --start lab
+python3 tools/test_proto.py /chemin/savproto.sav --start proto
+python3 tools/test_proto.py /chemin/savrobo.sav --start reload
+```
+
+- Arris, scénario 53 à 55. La course respecte le bouton configuré, B par défaut. Attraper le rat avec A sur le trajet remontant, puis maintenir L+R et appuyer sur A au terminal droit. Dans la salle 0xD8, L+R est réservé au code et le raccourci du menu est indisponible. Le test vérifie la passerelle, le centre d’information, le retour après la séquence de Lavos puis la remise de la graine à Doan.
+- Labo 32. La GBA affiche la route de profil avec deux motos, les compteurs et les jauges. Le moteur natif gère les collisions, les accélérations et la victoire. La vue ne reproduit pas les rotations de caméra du moteur de bureau. Le résultat de la course reste en mémoire quand la carte réutilise la zone de la scène. Le test exige une victoire puis la sortie est 0xE1.
+- Proto 0xE2. Deux combats, réparation, validation du nom Robo avec START. Marle reste au terminal. Le test vérifie le scénario 60, les identifiants 0, 3, 2 (Crono, Robo, Lucca), le recrutement et le nom après redémarrage. La sauvegarde finale se trouve devant le dôme, chapitre *The Factory Ruins*. Marle conserve le nom AAAAA de la sauvegarde initiale. L’usine reste à tester.
+
+#### Mesures sur MiSTer GBA
+
+Chaque valeur correspond à un relevé de compteurs matériels converti en périodes de rafraîchissement. Les diagnostics gardent le rendu et l’audio actifs. Le parcours complet a été vérifié dans mGBA. Les chiffres ci-dessous mesurent des séquences isolées sur FPGA.
+
+| Séquence | Avant | Après | Variation |
+|---|---:|---:|---:|
+| Pont de Guardia, 90 mises à jour | 151 | 151 | stable |
+| Dragon Tank, 90 mises à jour | 378 | 365 | débit +3,6 % |
+| Initialisation de la course | 1 807 | 72 | durée −96,0 % |
+| Course, 90 mises à jour | 817 | 194 | débit ×4,21 |
+
+Les diagnostics Guardia `00f922745f` et `def982917f` comparent le rendu précédent et le cache des poses complètes de 16×16, avant les changements du labo. Le cache utilise 1 024 octets et conserve la vérification par tuile pour les écritures partielles. Cette mesure ne quantifie pas le combat de Proto.
+
+Les diagnostics de course `36f97e7b15` et `6306798d94` comparent la préparation des deux plans de 512×512 cases et le rendu GBA qui lit la route en ROM. L’ancien rendu omettait les motos. `RACE_BENCH=1 bash tools/build_linux.sh` produit `build/bench_race.gba`. Le diagnostic lance directement la scène, mesure le premier intervalle de boucle puis 90 intervalles après les 24 premières mises à jour de course. Attendre STAGE 00005. Les captures, sauvegardes et ROM restent hors Git.
+
+### Guardian du dôme d’Arris
+
+Build Linux `27b24f6a`, 17 429 168 octets, en-tête B2=96 et BD=F0. Fin EWRAM 02039144 (28 348 octets disponibles), fin des données IWRAM 0300613C (pile de 7 620 octets). Régression `tools/test_realgame.py` réussie. Le test du Dragon Tank avec `--future` revient au monde 2, scénario 51.
+
+Les trois tests suivants utilisent l’emplacement 1 de sauvegardes locales distinctes et les touches de mGBA. Les sauvegardes et captures restent hors Git.
+
+```sh
+python3 tools/test_arris.py /chemin/sav2300.sav --lab
+python3 tools/test_arris.py /chemin/savarris.sav
+python3 tools/test_arris.py /chemin/savguardian.sav --after
+```
+
+- Depuis Bangor, traversée des deux secteurs du labo 16 (0xD4 et 0xD5) avec trois combats, puis entrée à Arris (0xD6).
+- Depuis la carte devant Arris (CTS2, CRC-32 4931E331), rencontre avec Doan, repos à l’Enertron, sous-sol (0xD8) et poutrelles (0xDD). Dans l’arène 0xDB, le Guardian commence à 1 200 PV et les deux Bits à 200 chacun. Deux régénérations, puis victoire et gain de 1 000 G. Crono est KO à la fin du combat, Lucca a 30 PV et Marle 74.
+- Après la victoire, retour par les poutrelles et repos à l’Enertron. Sauvegarde sur le point du dôme (CTS2, CRC-32 B43A5FAF). La reprise à froid permet de retraverser l’arène vide et d’accéder à la réserve (0x158).
+
+Le panneau bas cachait les trois héros. Pour le Guardian (ennemi 0xD4), le rendu décale le décor et remonte les sprites par combattant, avec leurs marqueurs et mains de ciblage. Le moteur conserve ses positions de combat. Le test contrôle les quatre entrées OAM de chaque héros et les quatre coins du marqueur dans la zone de 240 × 112. Les effets isolés restent positionnés approximativement.
+
+#### Mesures du rendu de combat
+
+Sur le diagnostic du Dragon Tank, chaque étape cumule les modifications des lignes précédentes. Les chiffres indiquent le nombre de VBlank écoulés pour 90 intervalles entre lectures de la manette. Le pont reste à 151 VBlank.
+
+| Étape | mGBA | MiSTer GBA |
+|---|---:|---:|
+| Référence `32363fdd` | 483 | 483 |
+| Copie groupée des lignes de fenêtres | 465 | — |
+| DMA3 16 bits pour les palettes OBJ et l’effacement derrière le panneau | 455 | — |
+| Élimination des sprites masqués avant la copie | 373 | — |
+| Mise à jour groupée des palettes du fond, `be76f92d` | 367 | 367 |
+| Avec le cadrage du Guardian, `00f92274` | 378 | 378 |
+
+Le diagnostic final passe de 11,13 à 14,22 mises à jour/s (+27,8 %). Le résultat intermédiaire de 14,65 ne décrit pas la ROM finale. Les trois diagnostics FPGA atteignent le stade 5. Cartouches temporaires supprimées, retour au menu, version permanente inchangée.
+
+Pour le Guardian, comparaison sous mGBA des ROM jouables `411a5e55` et `27b24f6a`, sur les 90 premiers intervalles du compteur `battle_screen.frames` après la séquence de `approach`, sans nouvelle touche. Les 651 VBlank passent à 345 (8,26 à 15,58 Hz), avec un 95ᵉ percentile de 15 puis 6 VBlank. La cadence varie suivant l’animation. Ces résultats ne couvrent pas tout le combat. Les séries de terrain repos, marche et place passent de 54,46 / 57,19 / 37,86 Hz à 54,46 / 57,93 / 37,23 Hz. Le trajet d’Arris et la victoire sont vérifiés en émulation uniquement. Aucun changement audio.
+
+### Performances du Dragon Tank
+
+La ROM jouable `411a5e55` garde en EWRAM la référence de la tuile ROM et son orientation pour chaque emplacement OBJ de combat. Les écritures et effacements invalident les entrées concernées. En phase `STAGE_WHOLE`, le rendu garde la luminosité, la sélection de la couche des effets et les appels Field. Il évite de produire les tables SNES par ligne que le moteur GBA ignore. Les phases d’entrée et de sortie conservent le chemin natif. Les effets SNES par ligne restent à porter.
+
+| Mesure mGBA | Avant | Cache seul | Cache et rendu simplifié |
+|---|---:|---:|---:|
+| Diagnostic, 90 intervalles sur le pont | 151 VBlank | 151 | 151 |
+| Diagnostic, 90 intervalles contre le Dragon Tank | 1 582 VBlank | 1 218 | 483 |
+| ROM jouable, 90 intervalles du compteur de combat | 1 618 VBlank | — | 484 |
+
+Dans la ROM jouable, après 350 VBlank sans saisie depuis la capture initiale du combat, la cadence passe de 3,32 à 11,11 mises à jour/s. Le 95ᵉ percentile passe de 21 à 8 VBlank. Les trois séries de `tools/bench_field.py` donnent 54,46 / 57,19 / 36,72 Hz sur `229d2f6f` et 54,46 / 57,19 / 37,86 Hz sur `411a5e55` (repos, marche, place). Le parcours en forêt prend désormais son virage à x = 150 pour éviter de manquer le combat après un changement de cadence.
+
+Pour générer le diagnostic autonome sous Linux, utiliser la sauvegarde du bureau du superviseur en emplacement 1. La cartouche `build/bench_guardia.gba` contient une copie privée de cet emplacement. La conserver hors Git. Les temporisateurs 2 et 3 mesurent les intervalles entre lectures des touches, avec le son actif. Seul le résultat `STAGE 00005` valide les deux séquences. Convertir en Hz en multipliant 90 par 59,7275 puis en divisant par le nombre de VBlank affiché.
+
+```sh
+GUARDIA_SAVE=/chemin/vers/savdragontank.sav bash tools/build_linux.sh
+```
+
+**Mesure MiSTer, cœur GBA.** Les diagnostics temporaires de référence `7db673f7` et optimisé `32363fdd` affichent tous deux le stade 5. Le pont reste à 151 VBlank et le combat passe de 1 582 à 483 VBlank, soit de 3,40 à 11,13 Hz (×3,28). Ces valeurs mesurent la boucle de jeu pendant le début du combat. La victoire complète et la fuite ont été vérifiées sous mGBA. Pas de validation à l’oreille.
+
+### Fuite de Guardia et arrivée en 2300 AD
+
+```sh
+python3 tools/test_dragon_tank.py /chemin/vers/savdragontank.sav --future
+```
+
+La ROM `411a5e55` occupe 17 428 512 octets. L’en-tête est valide, il reste 28 348 octets d’EWRAM et 7 620 octets pour la pile IWRAM. La régression `tools/test_realgame.py` passe. Le parcours de la fête au bureau reste un test séparé. Il attend désormais l’entrée en combat du garde avant de contrôler la position des sprites.
+
+Depuis la sauvegarde du bureau, le Dragon Tank tombe avec 74 PV pour Crono et 73 pour Lucca. Le test vérifie les 500 G et le retour du contrôle. Après les trois escaliers à gauche, les gardes donnent l’alarme dans le château (0x15). Marle rejoint le groupe, qui atteint la forêt (0x13, scénario 48), la clairière (0x14, scénario 51), le tunnel puis le dôme de Bangor (0xD0). Après le dernier dialogue, descendre directement. Une pression de plus sur A peut réactiver le portail. La sortie mène au monde 2 en état libre.
+
+Vérification complémentaire sous mGBA, via L+R et l’emplacement 1 du menu. Reprise à froid de « Beyond the Ruins » sur le monde 2, scénario 51. La sauvegarde locale `sav2300.sav` contient un bloc CTS2 de 1 824 octets, CRC-32 `54192931`. Les noms personnalisés issus des tests précédents sont conservés.
+
+Sur MiSTer, une troisième cartouche temporaire (`1eac5e0c`) charge une copie de cet emplacement au démarrage et maintient droite pendant 25 lectures de la manette à partir de la 450ᵉ. Les captures montrent la carte du futur, puis le groupe aligné vers la droite après le déplacement. Ce test utilise la copie embarquée, sans vérifier le stockage SRAM physique. Le MiSTer est revenu au menu. La ROM permanente `CTGBA.gba` reste `2e66268d`.
+
+### Évasion et Dragon Tank
+
+La route attend l’intervention de Lucca, traverse le couloir supérieur et rejoint le bureau du superviseur après les boucliers bleus. Les deux tests utilisent les touches de mGBA et des sauvegardes locales au format CTS2, emplacement 1.
+
+```sh
+python3 tools/test_guardia_trial.py /chemin/vers/sav1000marle.sav --escape
+python3 tools/test_dragon_tank.py /chemin/vers/savdragontank.sav
+```
+
+Le second test repart du point de sauvegarde du bureau, carte `0x1D`, scénario 46. Crono et Lucca sont au niveau 6 avec 135 et 127 PV. La stratégie vise la tête (600 PV), puis les roues (208 PV) et enfin le corps (266 PV). Les Mid Tonics prennent le relais des Toniques après la destruction de la tête.
+
+**Validation mGBA, ROM `229d2f6f`.** Deux parcours aux touches, sans modification de la mémoire du jeu. Le premier va de la fête au bureau du superviseur. Le second repart à froid de la sauvegarde du bureau, détruit les trois éléments du Dragon Tank, vérifie le gain de 500 G et retrouve le contrôle sur le pont `0x1C`. À la destruction du corps, Crono a 115 PV et Lucca 109 PV. La version installée sur le MiSTer reste `2e66268d`.
+
+### Procès de Crono et prison de Guardia
+
+La version du MiSTer est `2e66268d` (`CTGBA.gba`). Le correctif suivant est local, testé sous mGBA. Au retour des témoignages, des tuiles de la salle d’audience apparaissaient avec le défilement du décor précédent. La GBA masque désormais les transferts dès la prise de contrôle par le terrain, même entre deux cartes du même moteur. Elle applique `picture.off` et `picture.brightness` après la mise à jour vidéo.
+
+Avec la SRAM locale du retour de Marle devant la fête (emplacement 1, scénario 39), lancer `python3 tools/test_guardia_trial.py /chemin/vers/sav1000marle.sav` après compilation. Le test utilise uniquement les commandes du jeu après chargement de la SRAM. Il traverse la forêt, gagne le combat contre les Hetake, suit l’arrestation et le procès, puis vérifie la reprise du contrôle dans la cellule (carte `0x47`, scénario 45). Six échantillons de transfert vers le tribunal sont restés noirs sur la ROM `b3accd25`. L’évasion reste à tester.
+
+### Bilan des optimisations nocturnes
+
+ROM retenue `2e66268d`. Mesures mGBA en mises à jour du jeu par seconde, cinq départs identiques sur les deux ROM. Le dialogue et la fête utilisent les délais 0, 5, 10, 15 et 20 VBlank. En marche dans la maison, les délais sont 0, 1, 2, 3 et 5 pour éviter une collision avec un personnage. La référence a été remesurée au délai 3, ce qui explique la différence avec les anciennes séries.
+
+| Scène | 3c933a00 | 2e66268d | Gain | p95 en VBlank |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 29,86 | 54,46 | +82,4 % | 2 → 2 |
+| Marche maison | 44,80 | 57,68 | +28,8 % | 2 → 1 |
+| Fête de Leene | 26,77 | 36,92 | +37,9 % | 3 → 2 |
+
+Les durées passent de 3 000 à 1 645 VBlank pour 1 500 mises à jour en dialogue, de 300 à 233 puis de 502 à 364 pour les deux marches de 225 mises à jour. Les positions, le défilement et les cartes concordent. Les 99 096 contrôles des tuiles OBJ de la ROM finale passent. À la fête, dix mises à jour sur 225 prennent encore trois rafraîchissements.
+
+- Le parcours depuis le titre passe les deux menus de nom, le tunnel et la victoire au canyon avec 61 PV au retour au terrain.
+- Depuis une copie de `savyakra.sav`, le test vise la porte à x=128, observe le début du combat à 920 PV et lit la commande et la cible après chaque pression. Il suit aussi le stock de Toniques pour espacer les soins. Chaque itération envoie désormais une seule touche, y compris pour le sac. La limite de sécurité passe à 2 400 pressions. Victoire à 0 PV pour Yakra, groupe à 73/0/94 PV, quatre Toniques utilisés dont un soin de 59 à 109 PV, retour sur la carte et gain de 600 G.
+- Deux reprises indépendantes confirment les retrouvailles à Guardia et le retour de Marle en 1000 AD après deux combats. Le scénario atteint 39, avec Crono et Marle à la fête. Ces reprises ne prouvent pas un parcours continu depuis le titre.
+- Contrôles de l’horloge audio, de la SRAM et des images du titre réussis en émulation. La vérification sur FPGA et l’écoute sur le MiSTer restent à faire.
+
+La reconstruction Linux à froid depuis une extraction propre du commit 929ec14 produit une ROM identique octet par octet. Le banc de mesure s’exécute après compilation avec `python3 tools/bench_field.py build/ct_gba_realgame --series`. Les résultats détaillés des variantes et la limite du test de porte figurent ci-dessous.
+
+### Synchronisation du titre
+
+Le retrait de 18 Kio de mémoire à initialiser a avancé le début de l’animation d’un rafraîchissement dans mGBA. La première phase apparaît à l’image 155 sur 3c933a00 et 62bbb0b9, puis à 154 sur 7859c068 et 9b1790e8. L’attente initiale portée de 122 à 123 VBlank rétablit l’image 155 sur 2e66268d.
+
+ROM Linux de 17 427 984 octets, SHA-256 `2e66268dc77b0e6fd9f5850eac29962d1e1d3690322c90034fc7dd18c2f31771`, B2=96 et BD=F0. EWRAM libre 30 396 octets, marge IWRAM 7 620 octets. `tools/test_title_intro.py --pixels` confirme 1 946 phases sans décalage et 1 288 images consécutives identiques en RGB5 avec le graphisme de référence activé par Select. La police lisible par défaut passe son test séparé, ainsi que l’entrée dans le jeu après la démo. realgame, audio_clock et sram_roundtrip réussis. Cadences mGBA inchangées à 54,46 / 57,68 / 36,92 mises à jour/s, p95 de 2 / 1 / 2 VBlank.
+
+### Ouverture des menus
+
+Avant le premier envoi de l’image, la préparation du menu réutilisait déjà les tuiles visibles du terrain. Le changement de moteur d’affichage applique désormais le niveau noir initial de MenuTransfersReset avant le chargement. Le fondu du jeu reprend ensuite la main, sans ajouter d’attente.
+
+Sur mGBA, le parcours de diagnostic par pressions de A espacées de 51 VBlank reproduisait des tuiles roses de +27 à +111 inclus sur 7859c068. Sur 9b1790e8, le chargement reste noir et les premières lettres apparaissent toujours à +122, environ deux secondes après l’entrée. Les images du fondu de +122 à +159 sont identiques. Le test par commandes `python3 tools/test_leene_progress.py --canyon` contrôle les deux saisies de nom, le chargement masqué, la fin du fondu et 180 changements de tampon audio consécutifs pour chacune. Avec ce rythme de touches, le premier affichage se fait à +121 pour Lucca et +122 pour Marle. Le contrôle échoue sur la ROM précédente dès +1.
+
+La ROM Linux de 17 427 984 octets a pour SHA-256 `9b1790e8cf44868d06d580980059e2147a08d1e42d225401e8a85465636d3a90`. B2=96, BD=F0. Fin EWRAM 02038944 (30 396 octets disponibles), fin IWRAM 0300613C (7 620 octets jusqu’à la pile). Tests realgame, audio_clock et sram_roundtrip réussis. Les cinq départs donnent les mêmes durées que 7859c068, soit 54,46 / 57,68 / 36,92 mises à jour/s, p95 de 2 / 1 / 2 VBlank. Les 99 096 contrôles de tuiles OBJ passent. Aucune mesure sur MiSTer.
+
+Le parcours depuis le titre passe par le tunnel, gagne le premier combat et retrouve le terrain avec 61 PV. Le menu principal, les écrans de sauvegarde et la reprise sur la carte du monde passent le test SRAM.
+
+#### Reprises CTS2 après accélération du terrain
+
+Sur 9b1790e8, les durées fixes de marche faisaient dépasser plusieurs embranchements. Le test `tools/test_marle_return.py` relâche les directions à des coordonnées précises dans les couloirs et aux échelles. Les contrôles sur le groupe et le scénario sont conservés.
+
+- Depuis une copie de `savafteryakra.sav`, la montée vers la chambre 0x7A, la visibilité de Marle dans la moitié haute et sa réintégration dans le groupe 1/3/2 sont vérifiées. Le scénario atteint 33.
+- Depuis une copie distincte de `savcanyonback.sav` avec `--canyon`, les deux combats, le portail, le tunnel et le retour à la fête en 1000 AD passent. Après le départ de Lucca, le scénario atteint 39 et le groupe vaut 3/4/255.
+- Diagnostic séparé depuis un état intermédiaire de cette ROM après le second combat. À défilement constant (0, 23), le coffre du canyon en colonne 6, ligne 5 passe de 01FE à 01FF. Les quatre cellules vidéo changent aux décalages 664, 666, 728 et 730 du bloc 28. Le dialogue confirme un Tonique. La porte de la chambre n’a pas donné de changement mesurable lors de l’essai séparé.
+
+### Mesures du rendu direct
+
+Les essais isolés partent de 62bbb0b9. Avec le cache des palettes et le masquage limité aux emplacements OAM libérés (8a3aac5f), le dialogue atteint 53,68 mises à jour/s, la marche 55,99 et la fête 29,15 (+1,7 %). Le départ à 10 VBlank bloque en marche. En le remplaçant par 3 sur les deux ROM, les parcours concordent. La suppression de la division du nombre de poses (b46f3f8f) reproduit exactement les durées initiales sur les trois scènes. Ces deux changements ont été écartés.
+
+En plaçant les deux routines de rendu en IWRAM (370d65ac), on mesure 54,30 / 59,20 / 30,00 mises à jour/s, avec 5 620 octets jusqu’à la pile. Ce test isolé a également nécessité un départ à 3 au lieu de 10 VBlank en marche. Les cinq délais communs pour la marche sont désormais 0, 1, 2, 3 et 5. Les autres scènes gardent 0, 5, 10, 15 et 20. Le profil de la fête sur b46f3f8f a relevé 12 échantillons sur 94 dans la construction de la liste logicielle, dont cinq dans memset appelé par add_object. Ces observations à phase fixe servent à cibler les essais.
+
+La variante 7859c068 supprime la construction de la liste inutilisée. Le test différentiel sur PC confirme la synchronisation des tampons des objets dans 5 002 configurations. Le tableau field_sprites disparaît de l’ELF et libère 18 432 octets. ROM de 17 427 952 octets, en-tête B2=96 et BD=F0, SHA-256 `7859c0680e0943c47520c814fec9bc6c0880720a5c38268d86cae80e7ea5607d`. Fin EWRAM 02038944 (30 396 octets libres), fin IWRAM 0300613C (7 620 octets jusqu’à la pile).
+
+| mGBA, cinq départs | 62bbb0b9 | 7859c068 | Gain | p95 en VBlank avant → après |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 53,97 | 54,46 | +0,9 % | 2 → 2 |
+| Marche maison | 55,99 | 57,68 | +3,0 % | 2 → 1 |
+| Fête de Leene | 28,65 | 36,92 | +28,8 % | 3 → 2 |
+
+Cadences en mises à jour/s, avec 1 645, 233 et 364 VBlank pour respectivement 1 500, 225 et 225 mises à jour. À la fête, 10 mises à jour sur 225 prennent encore trois rafraîchissements. Les positions, le défilement et les cartes concordent. Les 99 096 contrôles de tuiles OBJ passent. Les empreintes RGB et OBJ peuvent varier avec les animations. Les tests realgame, audio_clock et sram_roundtrip passent. Aucun essai FPGA.
+
+Depuis le titre, le parcours par commandes passe par la fête, le tunnel et la victoire au canyon, puis revient au terrain avec 61 PV. Les captures du trajet ont été contrôlées. La transition du menu de saisie du nom reste à traiter.
+
+### Défilement par bandes
+
+ROM Linux `62bbb0b9`, 17 428 704 octets, B2=96 et BD=F0. SHA-256 `62bbb0b949b633259567cbe99ba5f3660d67aef000c83074a9fff02ce5f65177`. Fin EWRAM 0203D144 (11 964 octets disponibles), IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). La reconstruction à froid de 3c933a00 a reproduit la ROM de départ octet pour octet.
+
+| Mesure mGBA, cinq essais | Avant | Après | Gain | Médiane / p95 après, en VBlank |
+|---|---:|---:|---:|---:|
+| Dialogue maison | 29,86 | 53,97 | +80,7 % | 1 / 2 |
+| Marche maison | 44,50 | 55,99 | +25,8 % | 1 / 2 |
+| Marche fête | 26,77 | 28,65 | +7,0 % | 2 / 3 |
+
+Cadences en mises à jour/s. Mesures avec `tools/bench_field.py --series`. Pour la marche à la maison, les départs à 15 et 20 VBlank se heurtent à un personnage sur la variante. Les mesures comparées utilisent donc 0, 1, 2, 5 et 10 VBlank sur les deux ROM. Les deux autres scénarios gardent 0, 5, 10, 15 et 20. Les positions, le défilement et les cartes concordent. Les 87 320 contrôles OBJ passent, les empreintes des animations varient. Le test sur PC valide 158 112 cas géométriques. Les tests realgame, audio_clock et sram_roundtrip passent. Aucune mesure FPGA.
+
+Depuis le titre, le parcours par commandes traverse le tunnel, gagne le premier combat du canyon et revient au terrain avec 61 PV. Les captures de la maison, de la fête et du canyon ont été contrôlées. Restent à isoler les modifications de décor à caméra fixe et le retour de menu.
+
+### Sprites du terrain sur GBA
+
+ROM Linux `3c933a00`, 17 428 448 octets (−208), B2=96 et BD=F0. SHA-256 `3c933a004a5f9281395cce6cd2d22534c09d942ae7245c264ec3bfa39972a0b6`. Fin EWRAM 0203D124 (11 996 octets libres) et fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). Le terrain utilise ses tuiles, ses palettes et son OAM directs. La redirection de FieldSpritesShow supprime une seconde préparation inutilisée. [Détails et protocole](ARCHITECTURE.md#publication-des-sprites-du-terrain).
+
+Comparaison mGBA avec 0851eff5 sur cinq départs décalés de 0, 5, 10, 15 et 20 VBlank. Les deux ROM ont été remesurées avec les mêmes délais.
+
+| Scène | VBlank avant → après | Mises à jour/s avant → après | Gain |
+|---|---:|---:|---:|
+| Dialogue maison, 1 500 mises à jour | 3 160 → 3 000 | 28,35 → 29,86 | +5,3 % |
+| Marche maison, 225 pas | 460 → 302 | 29,21 → 44,50 | +52,3 % |
+| Marche fête, 225 pas | 676 → 502 | 19,88 → 26,77 | +34,7 % |
+
+Positions, défilement et cartes concordent. Les 88 712 contrôles de tuiles OBJ de la nouvelle ROM passent. Les empreintes RGB et OBJ peuvent varier, notamment avec les animations. Tests realgame, audio_clock et sram_roundtrip réussis. Pas de mesure sur FPGA. Voir le [plan d’optimisation proposé](PLAN_OPTIMISATION.md).
+Le parcours test_leene_progress.py --canyon depuis le titre aux touches seules passe après adaptation de la rencontre avec Marle. Tunnel, premier combat et retour sur le terrain à 61 PV vérifiés. Après nettoyage, build ne contient que ct_gba_realgame.gba. Pour restaurer les fichiers de test, effectuer une compilation complète sans --code-only. Sur le poste local, source ../../../ctgba-local/linux-env.sh prépare le compilateur. Les sauvegardes sont dans ../../../ctgba-local/sauvegardes/.
+
+### Lignes des dialogues
+
+ROM Linux `0851eff5`, 17 428 656 octets (−304), B2=96 et BD=F0. SHA-256 `0851eff508806b230375e2d82e0c6263a8b55758213d7c711de3f3af2e4c013f`. EWRAM 0203D124 (11 996 octets libres) et IWRAM 0300613C (7 620 octets jusqu'à __sp_usr) inchangées. Le compilateur élimine la copie du tampon de lignes sur lui-même dans `middle_of`, uniquement pour field/screen_lines.c. [Méthode et reproduction](ARCHITECTURE.md#lignes-des-dialogues-sur-gba).
+
+Cadences mGBA cumulées sur cinq départs décalés de 0, 15, 30, 45 et 60 VBlank. La référence est 476f4e11. Mesures du moteur complet, sans extrapolation au FPGA.
+
+| Séquence | VBlank avant → après | Mises à jour/s avant → après | Variation |
+|---|---:|---:|---:|
+| Dialogue, 5 × 300 mises à jour | 5 104 → 3 160 | 17,55 → 28,35 | +61,5 % |
+| Marche maison, 5 × 45 | 452 → 461 | 29,73 → 29,15 | −2,0 % |
+| Marche fête, 5 × 45 | 696 → 685 | 19,31 → 19,62 | +1,6 % |
+
+Les positions, le défilement et les cartes concordent. Les empreintes RGB et OBJ peuvent varier. Les 87 000 comparaisons de tuiles en cache passent sur cette ROM. Le test différentiel sur PC valide 1 968 configurations du tampon partagé. Tests realgame, audio_clock et sram_roundtrip réussis. Le contrôle de la seconde page attend désormais la fin de l'écriture. Un affichage transitoire de tuiles parasites à l'ouverture du menu de nom est reproductible sur les deux versions (même image 27 après installation de MenuFrameWork). Il reste à corriger séparément.
+Le parcours test_leene_progress.py --canyon depuis le titre aux touches seules passe avec 61 PV après la victoire. Le test vérifie explicitement le dialogue près de la fontaine.
+
+### Tri des sprites du terrain
+
+Version Linux `476f4e11`, 17 428 960 octets, B2=96 et BD=F0. SHA-256 `476f4e11bf98442d2dd4b7c6493a7ef215090a5cb54827b7d4c9dae1bc1bb5e7`. Fin EWRAM 0203D124 et fin IWRAM 0300613C inchangées. Le tableau temporaire de lignes prend 128 octets sur la pile. L'espace entre les données et __sp_usr reste de 7 620 octets.
+
+`SpriteListBuild` repère les têtes de liste parmi les 64 objets et trie les lignes occupées. Chaque profondeur suit les liens natifs de la ligne. Le test différentiel sur PC vérifie 5 002 configurations, dont une liste vide, des objets sur la même ligne et une liste saturée. Dans mGBA, `tools/bench_field.py` mesure dans la maison de Crono 300 mises à jour en 1 019 VBlank contre 1 509 sur 1a44b352 (11,87 à 17,58 Hz, +48,1 %). En marchant, 45 mises à jour prennent 90 VBlank contre 150 (17,92 à 29,86 Hz, +66,7 %). Positions, défilement et cartes concordent. Les 16 560 comparaisons des tuiles en cache passent. Les empreintes RGB et OBJ varient. À la fête de Leene, la marche vers le nord (--square) passe de 196 à 138 VBlank pour 45 mises à jour (13,71 à 19,48 Hz, +42,0 %). Les 824 vérifications supplémentaires de tuiles passent. Ces mesures en émulation dépendent de la scène.
+
+Tests realgame, audio_clock et sram_roundtrip réussis.
+Le parcours test_leene_progress.py --canyon passe depuis le titre aux touches seules, jusqu’au retour au terrain à 61 PV après le premier combat. Les directions sensibles à la cadence utilisent les coordonnées de Crono pour relâcher la touche.
+
+### Caches des décors et des sprites
+
+Version Linux `1a44b352`, 17 428 848 octets, B2=96 et BD=F0. SHA-256 `1a44b3525dd786879969834d8cb1ad5387af7cb8d025aad1539b610fbc829d55`. Fin EWRAM 0203D124 (11 996 octets disponibles), fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). Coût des caches de 3 072 octets en EWRAM. Aucun ajout de bibliothèque.
+
+Dans la maison de Crono, `python3 tools/bench_field.py build/ct_gba_realgame` mesure 11,87 mises à jour par seconde pendant le dialogue (+43,3 %) et 17,92 en marchant (+63,3 %) dans mGBA par rapport à 5bc5c383. Les positions et les cartes concordent. Les 16 560 comparaisons des tuiles OBJ en cache avec la ROM passent. Les images RGB varient avec les animations. Voir [mesures et limites](ARCHITECTURE.md#caches-du-terrain-dans-1a44b352). Pas de mesure FPGA.
+
+Les deux variantes passent test_realgame.py. Sur 1a44b352, test_audio_clock.py et test_sram_roundtrip.py passent aussi. Le parcours de la fête utilise désormais des coordonnées pour relâcher les directions aux points sensibles à la vitesse.
+Le parcours test_leene_progress.py --canyon depuis le démarrage passe aux touches seules, avec nomination de Marle, tunnel, premier combat et retour au terrain à 61 PV.
+
+### Audio et fondus sur MiSTer
+
+Version Linux `5bc5c383`, 17 428 528 octets, B2=96 et BD=F0. Fin EWRAM 0203C524 (15 068 octets libres), fin IWRAM 0300613C (7 620 octets jusqu'à __sp_usr). SHA-256 `5bc5c3831564b521c03f2657d2721200bad80523688b7e365e14236f669fc5d8`. Copie vérifiée sur MiSTer sous `Games/GBA/CTGBA_Audio_5bc5c383.gba`, sans relancer le cœur. Écoute sur FPGA encore à faire au démarrage et en Nouvelle partie.
+
+Le mixage suit VCOUNT ligne 0, avec réarmement DMA1/2 en VBlank et 304 échantillons par canal par image (304 × 924 cycles). Le pilote attend la première page prête. Le réglage du gain modifie le PCM, les anciennes empreintes ne servent plus de référence. Les crédits natifs passent du noir au blanc puis au noir en 16 images par fondu.
+
+mGBA valide `test_audio_clock.py` (60 images silencieuses puis contrôle de 1 080 alternances entre titre et maison), realgame, SRAM integrity et roundtrip, titre --pixels (1 288 images en mode original) et luminosité des crédits natifs. Les délais des commandes de test ont été recalés pour le trajet `test_leene_progress.py --canyon`, réussi jusqu'au retour au terrain à 61 PV. Sauvegarde « We're Back! » rechargée en 1000 AD à 4 548 G. Le retour complet de Marle avait été joué sur une version précédente.
+
+### Lisibilité de l’intro sur GBA
+
+Le titre affiche en 7×11 les trois lignes de crédits, la mention finale et le menu. Maintenir Select au démarrage rappelle le lettrage original pour l'audit SNES. Les dialogues utilisent trois lignes de pixels supplémentaires sans modifier les avances. Versions Linux 6cd4b2c5 puis 847b6a6c, respectivement 17 427 664 et 17 428 256 octets, B2=96 et BD=F0, EWRAM 0203C524, IWRAM 0300615C. realgame, SRAM integrity, roundtrip et test_title_intro.py --pixels réussis (1 288 images RGB5 en mode original et test distinct des crédits natifs sur 847b6a6c). Retour de Marle et chambre revérifiés sur 6cd4b2c5. Le parcours --canyon aller aux délais fixes s'arrête avant le nom de Marle, dialogue encore en cours ou approche décalée. Aucune entrée forcée. Copie 847b6a6c lancée sur MiSTer, texte validé par le joueur, bruit audio confirmé au démarrage et en Nouvelle partie.
+
+### Retour de Marle en 1000 AD
+
+Sur le build Linux d3b9e71ce7d9c370da76251192fd12a1bb9881fe73905efe39420f3147154eaf, 17 427 448 octets, en-tête B2=96 et BD=F0, EWRAM 0203C524 (15 068 libres), IWRAM 0300615C (7 588 libres). realgame, SRAM integrity, roundtrip et Leene --canyon réussis. `python3 tools/test_marle_return.py --canyon build/savcanyonback.sav` réussi. Démarrage à froid et touches seules, deux rencontres en 0x70, portail 0x71, show_flight puis téléporteur en 0x08. Les dialogues des deux scènes cadrent le groupe dans la moitié supérieure (mc3.png et mc4.png). Après le départ de Lucca, story[0] = 39, groupe Crono et Marle. Suite aux touches par 0x1B7 et 0x05, puis World 0 et sauvegarde « We're Back! » devant la fête. Redémarrage à froid contrôlé avec build/sav1000marle.sav, CRC 7C7DAC1F, 4 548 G et 5 Toniques, mc9.png. Pas de diagnostic forcé. Copie MiSTer CTGBA_Marle_d3b9e71c.gba vérifiée par SHA-256, sans changer le cœur actif.
+
+### Réapparition de Marle à Guardia
+
+Depuis build/savafteryakra.sav, CONTINUER à froid, château 0x78, escaliers 0x1D4 et chambre 0x7A. Approche par le sud, Crono à y=770 et Marle à y=687. Le cadrage sur le seul héros la coupait entièrement (mr12.png). Pendant la scène, le rendu suit Marle si elle agit séparément au-dessus de Crono. Vérification des deux approches ma2.png et ma2b.png. Test reproductible avec `python3 tools/test_marle_return.py build/savafteryakra.sav`, lecture des sprites OAM, indicateur de scénario 28 → 33 et groupe 1/3/2. Retour par la forêt, sauvegarde devant le canyon build/savcanyonback.sav, CRC 3ACF2661. Parcours aux touches, sans écriture de progression.
+
+Build Linux 17 427 320 octets, SHA-256 9c1ad022b488b7db5e41d12abd70e9b94659b10d6f8123371486a85c07c3a983, B2=96 et BD=F0. EWRAM 0203C524 (15 068 libres), IWRAM 0300615C (7 588 libres). realgame, SRAM integrity, roundtrip et Leene --canyon réussis. Deux victoires en 0x70, portail en 0x71 et retour en 0x08. Le dialogue masque Marle et Lucca dans ma36.png. Aucun diagnostic forcé.
+
 ### Victoire contre Yakra
 
 **Compilation Linux.** ROM locale `build/ct_gba_realgame.gba`, 17 427 192 octets sur 32 Mio, SHA-256 `19234340dd20b00743c9f2a04e23ea10fa8acd4d8049f9c2aae0f68396b72ce6`. En-tête B2=96 et BD=F0. EWRAM 0x0203C524 (15 068 octets libres), IWRAM 0x0300615C (7 588 octets avant le haut de pile). L'édition de liens utilise aussi `--wrap=BattleGiveBackPoints` sous PowerShell, sans exécution Windows ici.
@@ -129,7 +394,7 @@ Régressions realgame, SRAM integrity, roundtrip et Leene --canyon réussies. Le
 
 ### Contrôle précédent Linux et MiSTer, 30 décembre 2026
 
-**Compilation.** Depuis `native/gba`, le poste de test dispose de `source build/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
+**Compilation.** Depuis `native/gba`, le poste de test dispose de `source ../../../ctgba-local/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
 
 ROM finale **17 425 916 octets**, SHA-256 `d2fe424b5434907829e45d2f89e33bc9bcb40aa9df166931114dedd1913d419b`, B2=96, BD=F0. EWRAM 0x0203C51C (15 076 libres), IWRAM 0x0300659C (6 500 avant la pile). La ligne basse des messages de combat commençait à 64 + 48 = 112 et écrasait notamment les tuiles 115 à 124 des chiffres. Les deux lignes utilisent maintenant les emplacements 257 à 288 et 305 à 336 du CBB2 en combat. Aucun ajout de RAM statique.
 

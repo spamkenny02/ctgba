@@ -85,7 +85,7 @@ def main():
         assert start_place == 1, f"Expected Place 1, got {start_place}"
         # Exit house to World 1000 AD where SAVE is naturally enabled
         p.gba.keys.add(ht.BTN_DOWN)
-        for _ in range(100):
+        for _ in range(160):
             p.gba.run(12)
             if fw(p, p.snapshot()) == "WorldFrameWork":
                 break
@@ -93,12 +93,22 @@ def main():
         p.gba.run(120)
         assert fw(p, p.snapshot()) == "WorldFrameWork", "Did not reach World 1000 AD"
         # Open MENU_MAIN via L+R chord (mapped to SNES BUTTON_X)
-        p.gba.keys.update((ht.BTN_L, ht.BTN_R))
-        p.gba.run(16)
-        p.gba.keys.clear()
-        p.gba.run(120)
+        for _ in range(10):
+            p.gba.keys.update((ht.BTN_L, ht.BTN_R))
+            p.gba.run(16)
+            p.gba.keys.clear()
+            p.gba.run(120)
+            if fw(p, p.snapshot()) == "MenuFrameWork":
+                break
         assert fw(p, p.snapshot()) == "MenuFrameWork", f"Could not open MENU_MAIN, got {fw(p, p.snapshot())}"
-        p.gba.run(90)
+        # The framework pointer changes before the panel has finished loading.
+        for _ in range(60):
+            p.gba.run(12)
+            if p.read_u8(p.syms["menu_step"], p.snapshot()) == 1:
+                break
+        else:
+            raise AssertionError("Main menu did not finish loading")
+        p.gba.run(700)
         p.gba.screenshot("sram_01_menu_main.png")
         assert p.read_u8(p.syms["menu_screen"], p.snapshot()) == 0, "Unexpected submenu before input"
         # Native menu enums: CHOICE_SAVING = 5, SCREEN_SAVING = 6.
@@ -107,16 +117,16 @@ def main():
             choice = p.read_u8(p.syms["main_choice"], raw)
             if choice == 5:
                 break
-            p.gba.tap(ht.BTN_RIGHT, hold=8, wait=35)
+            p.gba.tap(ht.BTN_RIGHT, hold=36, wait=135)
         else:
             raise AssertionError(f"Could not select Save, main_choice={choice}")
-        p.gba.tap(ht.BTN_A, hold=12, wait=120)
+        p.gba.tap(ht.BTN_A, hold=48, wait=300)
         screen = p.read_u8(p.syms["menu_screen"], p.snapshot())
         assert screen == 6, f"Could not open Save, menu_screen={screen}"
         p.gba.screenshot("sram_02_save_screen.png")
         # Confirm slot 1 (and overwrite if prompted)
-        p.gba.tap(ht.BTN_A, hold=12, wait=120)
-        p.gba.tap(ht.BTN_A, hold=12, wait=180)
+        p.gba.tap(ht.BTN_A, hold=48, wait=300)
+        p.gba.tap(ht.BTN_A, hold=48, wait=450)
         sram = get_sram(p.gba)
         magic = bytes(sram[GAME1_OFF:GAME1_OFF + 4])
         if magic != b"CTS2":

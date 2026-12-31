@@ -17,22 +17,104 @@ def framework(p, raw):
     return p.addr_to_sym.get(run, hex(run))
 
 
+def walk_to(p, button, target):
+    """Release on a world coordinate instead of a fixed display frame."""
+    horizontal = button in (ht.BTN_LEFT, ht.BTN_RIGHT)
+    xy = None
+    p.gba.keys.add(button)
+    try:
+        for _ in range(5000):
+            p.gba.run(1)
+            raw = p.snapshot()
+            if framework(p, raw) != "FieldFrameWork":
+                continue
+            leader = p.read_u8(p.syms["field_party"], raw)
+            if leader >= 64:
+                continue
+            obj = p.syms["field_objects"] + 96 * leader
+            xy = p.read_u16(obj + (14 if horizontal else 16), raw) >> 4
+            if xy == target:
+                return
+        raise AssertionError(f"Missed {target}, last coordinate {xy}")
+    finally:
+        p.gba.keys.discard(button)
+
+
+def enter_square(p):
+    """Walk from the house to Leene Square after naming."""
+    p.gba.keys.add(ht.BTN_DOWN)
+    for _ in range(100):
+        p.gba.run(12)
+        if framework(p, p.snapshot()) == "WorldFrameWork":
+            break
+    p.gba.keys.discard(ht.BTN_DOWN)
+    p.gba.run(120)
+    assert framework(p, p.snapshot()) == "WorldFrameWork"
+    # Walk around Truce's buildings to the marked entrance, not merely
+    # the centre of its 16-pixel exit square.
+    route = [ht.BTN_UP, ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP,
+             ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP, ht.BTN_UP,
+             ht.BTN_UP, ht.BTN_UP, ht.BTN_RIGHT, ht.BTN_RIGHT, ht.BTN_UP]
+    for button in route:
+        p.gba.tap(button, hold=4, wait=24)
+    p.gba.tap(ht.BTN_A, hold=30, wait=480)
+    raw = p.snapshot()
+    assert framework(p, raw) == "FieldFrameWork"
+    assert p.read_u16(p.syms["s_last_place"], raw) == 5
+    return raw
+
+
+def naming_taps(p, label, taps, hold, wait, settle=0):
+    """Preserve the route's A taps while sampling the first menu upload."""
+    g = p.gba
+    entered = None
+    visible = None
+    half = p.syms["s_half"]
+    previous = p.read_u8(half)
+    period = hold + wait
+    limit = taps * period
+    for frame in range(limit + settle):
+        if frame < limit and frame % period < hold:
+            g.keys.add(ht.BTN_A)
+        else:
+            g.keys.discard(ht.BTN_A)
+        g.run(1)
+        raw = p.snapshot()
+        current = p.read_u8(half, raw)
+        if entered is None and framework(p, raw) == "MenuFrameWork":
+            entered = frame
+            if settle:
+                limit = (frame // period + 1) * period
+        if entered is not None and frame - entered < 180:
+            age = frame - entered
+            assert current != previous, (label, "audio page stalled", age)
+            darkness = struct.unpack_from("<H", raw, 0x454)[0]
+            if age == 27:
+                g.screenshot(f"naming_{label}_upload.png")
+            if age > 0 and visible is None:
+                if darkness == 16:
+                    assert not any(g.last_rgb), (label, "visible during upload", age)
+                elif any(g.last_rgb):
+                    visible = age
+                    assert age > 27, (label, "premature reveal", age)
+            if age == 179:
+                assert visible is not None and any(g.last_rgb) and darkness == 0, (label, visible, darkness)
+                g.screenshot(f"naming_{label}_ready.png")
+                print(f"[PASS] {label} fade visible at +{visible}, 180 audio page changes")
+        previous = current
+        if frame + 1 == limit + settle:
+            break
+    assert entered is not None and frame - entered >= 179, (label, "naming transition missing")
+
+
 def main(north_gate=False, canyon=False):
     p = GbaProbe()
-    p.gba.sample_endpoints_only = canyon  # No audio assertions on this route.
+    p.gba.sample_endpoints_only = canyon  # The audio page check uses RAM, without collecting samples.
     try:
         p.gba.run(160)
         p.gba.tap(ht.BTN_A, hold=6, wait=20)
         p.gba.run(500)
-        for _ in range(40):
-            if framework(p, p.snapshot()) == "MenuFrameWork":
-                break
-            p.gba.tap(ht.BTN_A, hold=12, wait=45)
-        else:
-            raise AssertionError("Naming menu not reached")
-        # The framework is installed before the naming screen's opening fade
-        # finishes. Wait for its keyboard to accept confirmation.
-        p.gba.run(240)
+        naming_taps(p, "Lucca", 40, 12, 45, settle=240)
         p.gba.tap(ht.BTN_A, hold=30, wait=30)
         p.gba.tap(ht.BTN_START, hold=30, wait=180)
         for _ in range(80):
@@ -53,25 +135,7 @@ def main(north_gate=False, canyon=False):
             print("Naming failure", framework(p, raw), "dialogue",
                   p.read_u8(p.syms["dialogue"], raw), flush=True)
             raise AssertionError("Field control not restored after naming")
-        p.gba.keys.add(ht.BTN_DOWN)
-        for _ in range(100):
-            p.gba.run(12)
-            if framework(p, p.snapshot()) == "WorldFrameWork":
-                break
-        p.gba.keys.discard(ht.BTN_DOWN)
-        p.gba.run(120)
-        assert framework(p, p.snapshot()) == "WorldFrameWork"
-        # Walk around Truce's buildings to the marked entrance, not merely
-        # the centre of its 16-pixel exit square.
-        route = [ht.BTN_UP, ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP,
-                 ht.BTN_LEFT, ht.BTN_LEFT, ht.BTN_UP, ht.BTN_UP,
-                 ht.BTN_UP, ht.BTN_UP, ht.BTN_RIGHT, ht.BTN_RIGHT, ht.BTN_UP]
-        for button in route:
-            p.gba.tap(button, hold=4, wait=24)
-        p.gba.tap(ht.BTN_A, hold=30, wait=480)
-        raw = p.snapshot()
-        assert framework(p, raw) == "FieldFrameWork"
-        assert p.read_u16(p.syms["s_last_place"], raw) == 5
+        raw = enter_square(p)
         # Verify the leader is in the viewport using the hardware scroll ring.
         leader = p.read_u8(p.syms["field_party"], raw)
         assert leader < 64
@@ -87,10 +151,11 @@ def main(north_gate=False, canyon=False):
             # Around the fountain and the tent, then up the stairs into 0x1B7.
             # Places above 255 previously read past the narrow-screen side
             # table and got stuck drawing invalid desktop border data.
-            for button, frames in ((ht.BTN_UP, 1200), (ht.BTN_LEFT, 270),
-                                   (ht.BTN_UP, 600), (ht.BTN_RIGHT, 270),
-                                   (ht.BTN_UP, 1400)):
-                p.gba.tap(button, hold=frames, wait=20)
+            for button, target in ((ht.BTN_UP, 567), (ht.BTN_LEFT, 359),
+                                   (ht.BTN_UP, 500), (ht.BTN_RIGHT, 385),
+                                   (ht.BTN_UP, 297)):
+                walk_to(p, button, target)
+                p.gba.run(20)
             raw = p.snapshot()
             assert framework(p, raw) == "FieldFrameWork"
             assert p.read_u16(p.syms["s_last_place"], raw) == 0x1B7
@@ -100,7 +165,7 @@ def main(north_gate=False, canyon=False):
             y = p.read_u16(obj + 16, raw) >> 4
             # Allow for variable load time, keeping the same progress threshold.
             for _ in range(10):
-                if y <= 296:
+                if y < 300:
                     break
                 p.gba.tap(ht.BTN_UP, hold=6, wait=0)
                 y = p.read_u16(obj + 16, p.snapshot()) >> 4
@@ -115,7 +180,7 @@ def main(north_gate=False, canyon=False):
 
 
 def check_canyon(p):
-    """Fixed button timings for the Linux build. No writes or savestate loads."""
+    """Natural inputs only. Uppercase directions stop at the specified pixel."""
     buttons = dict(u=ht.BTN_UP, d=ht.BTN_DOWN, l=ht.BTN_LEFT, r=ht.BTN_RIGHT,
                    a=ht.BTN_A, s=ht.BTN_START)
 
@@ -123,8 +188,17 @@ def check_canyon(p):
         # Lowercase = hold for N hardware frames, bare number = wait.
         # Uppercase A repeats a dialogue tap (25 down, 100 up) N times.
         for token in sequence.split():
-            if token.isdigit():
+            if token == "next":
+                for _ in range(120):
+                    if p.read_u8(p.syms["field_party"] + 20):
+                        break
+                    p.gba.tap(ht.BTN_A, hold=25, wait=100)
+                else:
+                    raise AssertionError("Dialogue did not finish")
+            elif token.isdigit():
                 p.gba.run(int(token))
+            elif token[0] in "UDLR":
+                walk_to(p, buttons[token[0].lower()], int(token[1:]))
             elif token.startswith("A"):
                 for _ in range(int(token[1:])):
                     p.gba.tap(ht.BTN_A, hold=25, wait=100)
@@ -140,21 +214,23 @@ def check_canyon(p):
         return raw
 
     # Bump, recover pendant, return it and name Marle.
-    play("u460 100 r100 370 A32 r400 a25 180 r310 u290 a30 160 u120 a35 180 "
-         "d430 l330 a35 400 d30 a35 380 A33")
+    play("U216 100 l50 370 A34 R429 R441 U173 a30 390 "
+         "R489 U164 a25 410 L432 D213 a25 500")
+    naming_taps(p, "Marle", 42, 25, 100)
     check("naming", 0x1B7, "MenuFrameWork")
-    play("s35 250 A11 l170 d1050 d740 l260 d180 a25 460")
-    # The tent can block the first turn if Marle exits naming a frame later.
-    if not p.read_u8(p.syms["dialogue"], p.snapshot()):
-        play("d35 l165 d165 a35 380")
-    check("fountain", 5)
+    play("s35 250 A12 L373 "
+         "D456 L375 D484 a25 490 L343 D509 D517 a30 600")
+    raw = check("fountain", 5)
+    assert p.read_u8(p.syms["dialogue"], raw), "Missed the girl at the fountain"
     # Talk to the girl and wait at the candy stand.
-    play("A16 u175 r245 u1080 a25 160 u180 r250 u1500 u1580 250 a30 3000 "
-         "3100 l250 u1050 A15 950 d115 l255 u1000 260 l110 u880 260")
+    play("next U487 R391 U293 a25 180 U254 R443 U111 "
+         "a30 610 D155 L396 U68 570 u570 740 a30 5900 A18 u1190 "
+         "600 D148 L397 U191 500")
     check("exhibit", 8)
-    play("u320 A17 l285 u180 a35 350 A25 u180 280 d125 r165 u250 670 A29")
+    play("U131 A17 L82 u210 a35 350 A25 D138 L47 a25 300 A8 "
+         "D138 R71 u530 1820 A21")
     check("right_pod", 8)
-    play("d430 l325 d120 a35 300 r65 a35 400 A218 l135 u320 100")
+    play("A22 D153 L107 d175 a35 460 R125 a35 400 d38 a35 460 A249 L72 u310 100 A4")
     check("pendant", 8)
     # Sample during the flight instead of assuming a fixed number of taps.
     for step in range(800):

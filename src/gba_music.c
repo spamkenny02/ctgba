@@ -87,8 +87,8 @@ typedef struct MusicTrack {
 
 static MusicTrack s_tracks[SONG_TRACKS];
 static u8  s_song_id;
-static u8  s_song_level;
-static u8  s_song_mark;
+static u8 s_song_level;
+static volatile u8 s_song_mark;
 
 u8 gba_music_song_mark(void) { return s_song_mark; }
 void gba_music_set_song_level(u8 level) { s_song_level = level; }
@@ -106,8 +106,8 @@ static IntFade s_song_mix;
 static IntFade s_tempo_ratio, s_pitch_ratio;
 static u8 s_mix_steps_left;
 enum { SONG_MIX_FADE_STEPS = 7 };
-static bool s_paused;
-static bool s_playing;
+static volatile bool s_paused;
+static volatile bool s_playing;
 static s32 s_tick_acc;
 
 typedef struct SavedSong {
@@ -159,6 +159,8 @@ static u32 s_sfx_lfsr = 0x55AAu;
 void gba_sfx_play(u8 sfx_id)
 {
     /* 1=cursor, 2=confirm, 3=hit, 4=heal, 5=magic/cyclone, 6=victory */
+    u16 ime = REG_IME;
+    REG_IME = 0;
     switch (sfx_id) {
     case 1: s_sfx = (GbaSfx){ 0, 2600,   40,  700, 75, 0 }; break; /* crisp click */
     case 2: s_sfx = (GbaSfx){ 0, 3200,  180, 1400, 80, 0 }; break; /* confirm chime */
@@ -168,6 +170,7 @@ void gba_sfx_play(u8 sfx_id)
     case 6: s_sfx = (GbaSfx){ 0, 2800,  140, 4000, 90, 0 }; break; /* victory chime */
     default: break;
     }
+    REG_IME = ime;
 }
 
 /* DMA sources increment even when FIFO requests read ahead of playback.
@@ -179,6 +182,8 @@ __attribute__((aligned(4)))
 static s8 s_buf_r[2 * MUSIC_BUF_SAMPLES + MUSIC_FIFO_PADDING];
 static u8 s_half;
 static s32 s_quant_error_l, s_quant_error_r;
+static volatile bool s_primed;
+static void mix_scanline(void);
 
 static void fade_set(IntFade *f, s32 value)
 {
@@ -783,16 +788,16 @@ static void advance_track(MusicTrack *t)
     if (t->active) { step_track_modulation(t); }
 }
 
-static void restart_dma_ring(void)
+static void play_page(unsigned offset)
 {
     REG_DMA1CNT = 0;
     REG_DMA2CNT = 0;
 
-    REG_DMA1SAD = (u32)s_buf_l;
+    REG_DMA1SAD = (u32)(s_buf_l + offset);
     REG_DMA1DAD = (u32)&REG_FIFO_A;
     REG_DMA1CNT = DMA_ENABLE | DMA_AT_FIFO | DMA_32 | DMA_REPEAT | DMA_DST_FIXED | DMA_SRC_INC;
 
-    REG_DMA2SAD = (u32)s_buf_r;
+    REG_DMA2SAD = (u32)(s_buf_r + offset);
     REG_DMA2DAD = (u32)&REG_FIFO_B;
     REG_DMA2CNT = DMA_ENABLE | DMA_AT_FIFO | DMA_32 | DMA_REPEAT | DMA_DST_FIXED | DMA_SRC_INC;
 }
@@ -811,6 +816,9 @@ void gba_music_suspend_output(void)
 
 void gba_music_init(void)
 {
+    REG_TM0CNT = 0;
+    REG_DMA1CNT = REG_DMA2CNT = 0;
+    s_primed = false;
     memset(s_tracks, 0, sizeof(s_tracks));
     memset(s_buf_l, 0, sizeof(s_buf_l));
     memset(s_buf_r, 0, sizeof(s_buf_r));
@@ -828,8 +836,9 @@ void gba_music_init(void)
     REG_SNDSTAT  = SSTAT_ENABLE;
     gba_music_suspend_output();
     REG_TM0D   = MUSIC_TM0_RELOAD;
-    /* The first mixer call fills half 0. Start reading it on the next
-     * call, while the producer fills half 1. Boot can take many frames. */
+    irq_add(II_VBLANK, gba_music_vblank);
+    REG_DISPSTAT &= ~DSTAT_VCT_MASK;
+    irq_add(II_VCOUNT, mix_scanline);
 }
 
 void gba_music_play_part(u8 song_id, bool second_part)
@@ -837,6 +846,8 @@ void gba_music_play_part(u8 song_id, bool second_part)
     if (song_id >= sound_song_count) {
         return;
     }
+    s_playing = false;
+    __asm__ volatile("" ::: "memory");
     memset(s_tracks, 0, sizeof(s_tracks));
     s_song_id   = song_id;
     s_song_level = 0;
@@ -903,6 +914,7 @@ void gba_music_play_part(u8 song_id, bool second_part)
         select_instrument(t, 0);
         update_track_gains(t);
     }
+    __asm__ volatile("" ::: "memory");
     s_playing = true;
 }
 
@@ -936,14 +948,14 @@ static inline s8 quantize_sample(s32 accumulator, s32 *error)
 
 
 /* Mix between sequencer ticks in small IWRAM chunks. This keeps the original
- * tick boundaries, sample arithmetic and stereo sums, with only 256 bytes
+ * tick boundaries, sample arithmetic and stereo sums, with only 512 bytes
  * of scratch and fewer track-state loads than the sample/voice nested loop. */
 enum { MUSIC_CHUNK_SAMPLES = 32 };
 /* The reference releases full scale in 256 samples at 32 kHz (8 ms).
  * In Q20 at the GBA timer rate, round the decrement to 7219 per sample. */
 enum { MUSIC_ENV_FULL = 1048576, MUSIC_RELEASE_Q20 = 7219 };
 static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
-static EWRAM_BSS s32 s_echo_send[2][MUSIC_CHUNK_SAMPLES];
+static s32 s_echo_send[2][MUSIC_CHUNK_SAMPLES];
 
 /* Q20 rise per 18,157 Hz sample for each SPC attack rate.
  * The maximum setting rises by half scale per 32 kHz sample. */
@@ -973,7 +985,8 @@ static void mix_voice(MusicTrack *t, u32 count)
     s32 env = t->env_q20;
     unsigned phase = t->env_phase;
     s32 gain_l = t->gain_l, gain_r = t->gain_r;
-    bool echo_send = t->echo_send;
+    s32 *out_l = t->echo_send ? s_echo_send[0] : s_mix_l;
+    s32 *out_r = t->echo_send ? s_echo_send[1] : s_mix_r;
     s32 attack = music_attack_q20[t->atk & 15u];
     s32 decay = music_fall_q20[16u + (t->dcy & 7u) * 2u];
     s32 sustain = (t->sl + 1u) * 131072u;
@@ -998,12 +1011,8 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 shaped = (sample * (env >> 8)) >> 12;
             s32 left = (shaped * gain_l) >> 8;
             s32 right = (shaped * gain_r) >> 8;
-            s_mix_l[n] += left;
-            s_mix_r[n] += right;
-            if (echo_send) {
-                s_echo_send[0][n] += left;
-                s_echo_send[1][n] += right;
-            }
+            out_l[n] += left;
+            out_r[n] += right;
         }
     } else {
         for (u32 n = 0; n < count; n++) {
@@ -1042,12 +1051,8 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 shaped = (sample * (env >> 8)) >> 12;
             s32 left = (shaped * gain_l) >> 8;
             s32 right = (shaped * gain_r) >> 8;
-            s_mix_l[n] += left;
-            s_mix_r[n] += right;
-            if (echo_send) {
-                s_echo_send[0][n] += left;
-                s_echo_send[1][n] += right;
-            }
+            out_l[n] += left;
+            out_r[n] += right;
         }
     }
     t->pos_q12 = pos; t->env_q20 = env; t->env_phase = (u8)phase;
@@ -1064,6 +1069,7 @@ static void mix_echo(u32 count)
     s32 tap2 = fade_val(&s_echo_filter[4]) + fade_val(&s_echo_filter[3]);
     s32 tap3 = fade_val(&s_echo_filter[2]) + fade_val(&s_echo_filter[1]);
     s32 tap4 = fade_val(&s_echo_filter[0]);
+    bool oldest_only = !(tap0 | tap1 | tap2 | tap3);
     for (unsigned side = 0; side < 2; side++) {
         s16 *line = s_echo_line[side];
         s16 *history = s_echo_history[side];
@@ -1071,9 +1077,12 @@ static void mix_echo(u32 count)
         pos = s_echo_pos;
         for (u32 n = 0; n < count; n++) {
             s32 delayed = line[pos];
-            s32 filtered = (delayed * tap0 + history[0] * tap1 +
-                            history[1] * tap2 + history[2] * tap3 +
-                            history[3] * tap4) >> 7;
+            s32 filtered = history[3] * tap4;
+            if (!oldest_only) {
+                filtered += delayed * tap0 + history[0] * tap1 +
+                            history[1] * tap2 + history[2] * tap3;
+            }
+            filtered >>= 7;
             history[3] = history[2];
             history[2] = history[1];
             history[1] = history[0];
@@ -1086,7 +1095,7 @@ static void mix_echo(u32 count)
             line[pos] = (s16)next;
             if (++pos == length) { pos = 0; }
             s32 wet = (filtered * volume) >> 7;
-            mix[n] += wet;
+            mix[n] += s_echo_send[side][n] + wet;
         }
     }
     s_echo_pos = (u16)pos;
@@ -1096,10 +1105,6 @@ IWRAM_CODE
 void gba_music_mix_frame(void)
 {
     s_half ^= 1u;
-    if (!s_half) {
-        restart_dma_ring();
-        if (!(REG_TM0CNT & TM_ENABLE)) { REG_TM0CNT = TM_ENABLE; }
-    }
     s8 *out_l = &s_buf_l[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     s8 *out_r = &s_buf_r[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
     if (!s_playing || s_paused) {
@@ -1175,4 +1180,32 @@ void gba_music_mix_frame(void)
         offset += count;
         s_tick_acc -= (s32)(count * 1000u);
     }
+}
+
+/* A hardware frame consumes exactly 304 stereo samples, even if a map
+ * update takes several frames. Publish the last completed page before
+ * mixing the next. Keep both DMA channels off until the first page exists. */
+void gba_music_vblank(void)
+{
+    if (!s_primed) {
+        if (!s_playing) { return; }
+        s_primed = true;
+        /* Fill the two 32-byte FIFOs before enabling auto-refill. */
+        for (unsigned i = 0; i < 8; ++i) {
+            REG_FIFO_A = 0;
+            REG_FIFO_B = 0;
+        }
+        play_page(MUSIC_BUF_SAMPLES); /* initial silent page */
+        REG_TM0CNT = TM_ENABLE;
+    } else {
+        play_page((s_half ^ 1u) * MUSIC_BUF_SAMPLES);
+    }
+}
+
+/* Start work at line zero. Keep VBlank free for OAM, palettes and affine
+ * registers. Even during a blocking Field load the mixer runs once per LCD
+ * frame. The first call fills page 0 while the FIFO reads silent page 1. */
+static void mix_scanline(void)
+{
+    if (s_primed) { gba_music_mix_frame(); }
 }

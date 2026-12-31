@@ -25,6 +25,7 @@ int main(void)
 {
     irq_init(NULL); irq_add(II_VBLANK,NULL);
     gba_state_init(); data_load(false); gba_video_init(); gba_music_init();
+    irq_disable(II_VCOUNT); /* This offline driver mixes each page manually. */
     for (u32 call=0;call<4096;call++) {
         if(call==0) { gba_music_play(0x30); }
         if(call==2048) { gba_music_play(0x1E); }
