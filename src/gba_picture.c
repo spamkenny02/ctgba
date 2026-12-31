@@ -26,6 +26,10 @@
 #include <string.h>
 #include <tonc.h>
 
+#include "scene/scene.h"
+extern u16 scene_number;
+extern void gba_race_present(bool entering);
+static bool race_active;
 Picture picture;
 
 static s32 s_line_buf[SCREEN_LINES];
@@ -47,10 +51,16 @@ static u32 s_battle_pose_valid;
 extern TileSet battle_sprite_tiles;
 static EWRAM_BSS u32 s_battle_sources[EFFECT_TILES];
 
+/* A full, aligned OBJ is reusable if both its pose and art bank match.
+ * Smaller and unaligned uploads still use the per-tile cache. */
+typedef struct { const PoseSprite *part; const u8 *art; } PackedPart;
+static EWRAM_BSS PackedPart s_parts[EFFECT_TILES / 4];
+
 static void forget_battle_sources(TileSet *set, u32 first, u32 count)
 {
     if (set != &battle_sprite_tiles || first >= EFFECT_TILES) { return; }
     if (count > EFFECT_TILES - first) { count = EFFECT_TILES - first; }
+    memset(s_parts + first / 4, 0, ((first + count + 3) / 4 - first / 4) * sizeof(PackedPart));
     memset(s_battle_sources + first, 0, count * sizeof(u32));
 }
 /* Packed GBA entries for the currently published native Battle text page. */
@@ -600,6 +610,14 @@ static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
         part = (const PoseSprite *)(const void *)poses.at + pose * parts + sprite;
         art = block(&figure_tiles, look->figure);
     }
+    PackedPart *cached = &s_parts[physical / 4];
+    if (part && quarters == 4 && !(physical & 3u)) {
+        if (cached->part == part && cached->art == art.at) { return true; }
+        *cached = (PackedPart){part, art.at};
+    } else {
+        cached->part = NULL;
+        if ((physical & 3u) && quarters == 4) { cached[1].part = NULL; }
+    }
     for (unsigned q = 0; q < quarters; q++) {
         const Tile *source = NULL;
         bool flip = false;
@@ -721,6 +739,10 @@ static void flush_sprites_oam(int view_x, int view_y)
         if (guardian) { guardian_sprite(&adjusted, i); }
         adjusted.x -= view_x;
         adjusted.y -= view_y;
+        if (race_active) {
+            adjusted.x -= 8;
+            if (adjusted.y >= 160) { adjusted.y -= 64; }
+        }
         if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
             if (item_targets()) {
                 adjusted.x -= adjusted.tile >= 512u ? 80 : 120;
@@ -880,6 +902,17 @@ void gba_world_stream_layers(void)
 
 void picture_send(void)
 {
+    bool previous_race = race_active;
+    unsigned scene = scene_number & SCENE_MASK;
+    race_active = picture.sprite_tiles == &scene_sprite_tiles &&
+                  (scene == SCENE_RACE || scene == SCENE_RACE_OTHER);
+    if (race_active) {
+        gba_video_set_brightness(picture.off ? 0u : picture.brightness);
+        dma_cpy(pal_obj_mem, &picture.colours[128], 128, 3, DMA_CPY16);
+        flush_sprites_oam(0, 0);
+        gba_race_present(!previous_race);
+        return;
+    }
     bool fine_scene = picture.sprite_tiles == &scene_sprite_tiles &&
                       picture.layer[LAYER_1].tiles == &scene_fine_tiles;
     if (fine_scene) {

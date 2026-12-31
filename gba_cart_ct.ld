@@ -172,6 +172,8 @@ SECTIONS
 	.ewram __ewram_start : AT (__ewram_lma)
 	{
 		*(.ewram*)
+		/* Field reads the result after it has replaced the Scene overlay. */
+		*scene_main.o(.bss.scene_result)
 		*scene_video.o(.data*)
 		*race_load.o(.data*)
 		*whirl_scene.o(.data*)

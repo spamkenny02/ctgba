@@ -45,6 +45,12 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/gba_scene_compact.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -c "src/gba_race.c" -o "build/race_load.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $cc @cflags -DSceneRaceShowScroll=gba_native_SceneRaceShowScroll -c "../ct/src/scene/race_view.c" -o "build/race_view.o"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $ar r build/libct_scene.a build/race_load.o build/race_view.o
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc @cflags -DSceneMapPut=gba_native_SceneMapPut -c "../ct/src/scene/scene_video.c" -o "build/scene_video.o"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $ar r build/libct_scene.a build/scene_video.o

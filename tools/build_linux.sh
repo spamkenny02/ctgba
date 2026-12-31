@@ -25,6 +25,8 @@ compile_native() {
     case "$obj" in
         field/screen_lines.c) opts=(-include include/gba_field_lines.h);;
         scene/scene_video.c) opts=(-DSceneMapPut=gba_native_SceneMapPut);;
+        scene/race_load.c) src=src/gba_race.c;;
+        scene/race_view.c) opts=(-DSceneRaceShowScroll=gba_native_SceneRaceShowScroll);;
         btlgfx/btlgfx_screen_state.c) src=src/gba_battle_lines.c;;
         world/map_load.c) opts=(-include include/gba_map_load_guard.h);;
         system/*window.c|system/window_wipe.c) opts=(-include include/gba_window_bounds.h);;
@@ -58,7 +60,12 @@ compile src/gba_scene_compact.c build/local/gba_scene_compact.o
 arm-none-eabi-ar d build/libct_scene.a scene_sprites.o warp.o
 arm-none-eabi-ar rcs build/libct_scene.a build/local/gba_scene_compact.o
 out=build/ct_gba_realgame
-if [[ -n ${GUARDIA_SAVE:-} ]]; then
+if [[ ${RACE_BENCH:-0} == 1 ]]; then
+    compile tools/bench_race.c build/local/bench_race.o
+    objs+=(build/local/bench_race.o)
+    objs+=(-Wl,--wrap=gba_input_poll,--wrap=GameMain,--wrap=gba_run_title_screen)
+    out=build/bench_race
+elif [[ -n ${GUARDIA_SAVE:-} ]]; then
     # Embed a private copy only in the standalone, non-interactive benchmark.
     python3 - "$GUARDIA_SAVE" <<'PY'
 from pathlib import Path
