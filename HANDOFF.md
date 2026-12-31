@@ -86,6 +86,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Audio de l’intro après 7349410
+
+Sur la ROM précédente, six changements de page manquaient entre les images 1122 et 1182. Le mixeur ARM publie chaque page terminée, démarre à la ligne 178 et utilise directement les quatre échantillons précédents du tampon circulaire pour le filtre. Le titre termine les écritures des sprites avant de rendre la main au mixeur. Le premier signal apparaît à f155 dans les deux émulateurs. test_audio_clock.py couvre désormais 1920 pages consécutives du titre puis 1080 pages sur la route vers la maison. test_title_audio.py, test_realgame.py et test_title_intro.py --pixels passent, avec 1288 images RGB5 identiques après rotation et aucune dérive dans la comparaison des phases. Build Windows de 17 429 220 octets, en-tête 96/F0, EWRAM libre 15 404 octets et pile libre 4 192 octets. Vérifications sous mGBA, matériel réel à tester. Le changement de cadence rend les durées du trajet vers l’usine sensibles à la version de ROM. Point de reprise dans build/tests/robo_input.sav au scénario 60.
+
 ### Reprise depuis la sauvegarde de Robo
 
 Le build Windows fusionné donne le SHA-256 7e31e0813f89a641e6c98af34716d07cd64681a2a9c3b62a31b9218d32faf5b9. La sauvegarde savrobo.sav du joueur contient un premier emplacement CTS2 de 1 824 octets, CRC FB56EAFE. Garder la sauvegarde dans build/tests/robo_input.sav. Rejouer avec python tools/test_proto.py build/tests/robo_input.sav --start reload puis ajouter --enter-factory pour prendre le chemin de l’usine. Les deux parcours ont passé sous mGBA. Le second utilise les touches depuis la carte du monde, entre par la droite sur la case 57,18 et confirme le lieu 0xE4, le scénario 60 et le groupe Crono, Robo, Lucca. Captures proto_team.png et proto_factory_entry.png. La suite à l’intérieur reste à valider. Les séquences depuis Arris et le Labo 32 restent calibrées sur la ROM Linux précédente.

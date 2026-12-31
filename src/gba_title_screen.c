@@ -309,10 +309,10 @@ static void step_intro(void)
 /* Exact shared 5/7 pixel grid; each source position repeats after 7 dots. */
 static int divide_7(int value)
 {
-    unsigned magnitude = value < 0 ? (unsigned)-value : (unsigned)value;
-    unsigned quotient = magnitude * 9363u >> 16;
-    if (quotient * 7u > magnitude) { quotient--; }
-    return value < 0 ? -(int)(quotient + (quotient * 7u != magnitude)) : (int)quotient;
+    /* Title coordinates fit in [-1024, 1024]. Bias by 147 whole
+     * cells for floor division. 2341 * 7 = 16384 + 3, so rounding
+     * cannot cross a cell boundary in this range. */
+    return (int)(((unsigned)(value + 1029) * 2341u) >> 14) - 147;
 }
 
 static unsigned sample_place(int x, int y, int *left, int *top)
@@ -378,6 +378,10 @@ static void render_intro(bool has_save, u8 cursor)
 {
     TitleIntro *t = &s_title_intro;
     unsigned index = 0;
+    /* Keep VCount from interrupting sprite uploads partway through.
+     * Release it before drawing menu text or credits. */
+    u16 ime = REG_IME;
+    REG_IME = 0;
     show_pendulum();
     /* Only the shared colour-fade run changes after setup. Restore its base
      * colours when finished instead of recopying all 128 OBJ colours/frame. */
@@ -442,6 +446,7 @@ static void render_intro(bool has_save, u8 cursor)
      * frame can need hiding now; affine matrix slots live in attr3. */
     for (unsigned i = index; i < t->object_count; i++) { oam_mem[i].attr0 = ATTR0_HIDE; }
     t->object_count = (u8)index;
+    REG_IME = ime;
     if (t->menu) { gba_ui_title_menu(has_save,cursor); }
     else if (t->credit != credit) {
         gba_ui_title_credit(credit);
@@ -516,9 +521,9 @@ static void set_up_title(void)
     for (unsigned i = 0; i < 5; i++) { t->group_x[i] = 0x5A0; }
     t->at = scene_script_starts[SCRIPT_TITLE]; run_script();
     /* Separate boot/loading hold from the native script's animation clock. */
-    /* With the unused field list removed, boot and artwork take 31 frames. Together
+    /* With the unused field list removed, boot and artwork take 32 frames. Together
      * with this hold, the first animated frame matches SNES boot f155. */
-    t->startup_left = 123;
+    t->startup_left = 122;
     memset(t->region_phase,255,sizeof t->region_phase);
     memset(t->word_phase,255,sizeof t->word_phase);
     gba_video_set_brightness(0);
@@ -554,7 +559,7 @@ restart_title:
         }
         /* Prime the FIFO before the animation starts. The first audible
          * frame then coincides with the start of the title animation. */
-        if (!music_started && (s_title_intro.startup_left <= 3 || s_title_intro.menu)) {
+        if (!music_started && (s_title_intro.startup_left <= 2 || s_title_intro.menu)) {
             gba_music_play(TITLE_MUSIC_ID); music_started = true;
         }
         if (!s_title_intro.menu) {

@@ -95,10 +95,10 @@ void gba_music_set_song_level(u8 level) { s_song_level = level; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
 static IntFade s_echo_volume, s_echo_feedback, s_echo_filter[ECHO_TAPS];
-static s16 s_echo_history[2][4];
+
 /* One signed 16-bit delay line shared by both output channels. */
 enum { ECHO_MAX_SAMPLES = 4358 };
-static EWRAM_BSS s16 s_echo_line[2][ECHO_MAX_SAMPLES];
+static EWRAM_BSS s16 s_echo_line[2][ECHO_MAX_SAMPLES + 4];
 static u16 s_echo_length, s_echo_pos;
 static bool s_echo_active;
 static u8  s_tempo_acc;
@@ -180,7 +180,7 @@ __attribute__((aligned(4)))
 static s8 s_buf_l[2 * MUSIC_BUF_SAMPLES + MUSIC_FIFO_PADDING];
 __attribute__((aligned(4)))
 static s8 s_buf_r[2 * MUSIC_BUF_SAMPLES + MUSIC_FIFO_PADDING];
-static u8 s_half;
+static volatile u8 s_half;
 static s32 s_quant_error_l, s_quant_error_r;
 static volatile bool s_primed;
 static void mix_scanline(void);
@@ -837,7 +837,7 @@ void gba_music_init(void)
     gba_music_suspend_output();
     REG_TM0D   = MUSIC_TM0_RELOAD;
     irq_add(II_VBLANK, gba_music_vblank);
-    REG_DISPSTAT &= ~DSTAT_VCT_MASK;
+    REG_DISPSTAT = (REG_DISPSTAT & ~DSTAT_VCT_MASK) | DSTAT_VCT(178);
     irq_add(II_VCOUNT, mix_scanline);
 }
 
@@ -855,13 +855,14 @@ void gba_music_play_part(u8 song_id, bool second_part)
     s_song_vol  = sound_songs[song_id].volume;
     u32 delay = sound_songs[song_id].echo_length & 15u;
     s_echo_length = delay ? (u16)((delay * 268435u + 462u) / 924u) : 1u;
+    /* Retain the four preceding samples in the delay ring itself. */
+    s_echo_length += 4;
     s_echo_pos = 0;
     s_echo_active = false;
     memset(s_echo_line[0], 0, s_echo_length * sizeof(s16));
     memset(s_echo_line[1], 0, s_echo_length * sizeof(s16));
     fade_set(&s_echo_volume, 0);
     fade_set(&s_echo_feedback, 0);
-    memset(s_echo_history, 0, sizeof(s_echo_history));
     memset(s_echo_filter, 0, sizeof(s_echo_filter));
     if (s_saved_song_valid && s_saved_song.id == song_id) {
         s_saved_song_valid = false;
@@ -1072,21 +1073,24 @@ static void mix_echo(u32 count)
     bool oldest_only = !(tap0 | tap1 | tap2 | tap3);
     for (unsigned side = 0; side < 2; side++) {
         s16 *line = s_echo_line[side];
-        s16 *history = s_echo_history[side];
         s32 *mix = side == 0 ? s_mix_l : s_mix_r;
         pos = s_echo_pos;
         for (u32 n = 0; n < count; n++) {
-            s32 delayed = line[pos];
-            s32 filtered = history[3] * tap4;
+            /* The oldest tap is the slot about to be overwritten. For the
+             * single-tap filter this is the only delay read per channel. */
+            s32 filtered = line[pos] * tap4;
             if (!oldest_only) {
-                filtered += delayed * tap0 + history[0] * tap1 +
-                            history[1] * tap2 + history[2] * tap3;
+                unsigned read = pos;
+                if (++read == length) { read = 0; }
+                filtered += line[read] * tap3;
+                if (++read == length) { read = 0; }
+                filtered += line[read] * tap2;
+                if (++read == length) { read = 0; }
+                filtered += line[read] * tap1;
+                if (++read == length) { read = 0; }
+                filtered += line[read] * tap0;
             }
             filtered >>= 7;
-            history[3] = history[2];
-            history[2] = history[1];
-            history[1] = history[0];
-            history[0] = (s16)delayed;
             if (filtered > 32767) { filtered = 32767; }
             if (filtered < -32768) { filtered = -32768; }
             s32 next = s_echo_send[side][n] + ((filtered * feedback) >> 7);
@@ -1101,43 +1105,49 @@ static void mix_echo(u32 count)
     s_echo_pos = (u16)pos;
 }
 
-IWRAM_CODE
+/* Once per sequencer step, outside the per-sample IWRAM loop. */
+static __attribute__((noinline)) void advance_music_clock(void)
+{
+    s_tick_acc += STEP_PERIOD_M;
+    if (--s_mix_steps_left == 0) { step_global_mix_fades(); }
+    s32 tempo = (u8)fade_val(&s_tempo);
+    s32 ratio = fade_val(&s_tempo_ratio);
+    if (ratio > 0) {
+        tempo += 2 * ((tempo * ratio) >> 8);
+        if (tempo > 255) { tempo = 255; }
+    } else if (ratio < 0) {
+        tempo = (tempo * (256 + ratio)) >> 8;
+        if (!tempo) { tempo = 1; }
+    }
+    u16 sum = (u16)(s_tempo_acc + tempo);
+    s_tempo_acc = (u8)sum;
+    if (sum > 255) {
+        for (u32 i = 0; i < SONG_TRACKS; i++) {
+            if (s_tracks[i].active) { advance_track(&s_tracks[i]); }
+        }
+        fade_tick(&s_tempo);
+        fade_tick(&s_echo_volume);
+        fade_tick(&s_echo_feedback);
+        for (u32 tap = 0; tap < ECHO_TAPS; tap++) { fade_tick(&s_echo_filter[tap]); }
+    }
+}
+
+IWRAM_CODE __attribute__((target("arm")))
 void gba_music_mix_frame(void)
 {
-    s_half ^= 1u;
-    s8 *out_l = &s_buf_l[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
-    s8 *out_r = &s_buf_r[(s_half ^ 1u) * MUSIC_BUF_SAMPLES];
+    s8 *out_l = &s_buf_l[s_half * MUSIC_BUF_SAMPLES];
+    s8 *out_r = &s_buf_r[s_half * MUSIC_BUF_SAMPLES];
     if (!s_playing || s_paused) {
         s_quant_error_l = s_quant_error_r = 0;
         memset(out_l, 0, MUSIC_BUF_SAMPLES);
         memset(out_r, 0, MUSIC_BUF_SAMPLES);
+        s_half ^= 1u;
         return;
     }
     u32 offset = 0;
     while (offset < MUSIC_BUF_SAMPLES) {
         if (s_tick_acc <= 0) {
-            s_tick_acc += STEP_PERIOD_M;
-            if (--s_mix_steps_left == 0) { step_global_mix_fades(); }
-            s32 tempo = (u8)fade_val(&s_tempo);
-            s32 ratio = fade_val(&s_tempo_ratio);
-            if (ratio > 0) {
-                tempo += 2 * ((tempo * ratio) >> 8);
-                if (tempo > 255) { tempo = 255; }
-            } else if (ratio < 0) {
-                tempo = (tempo * (256 + ratio)) >> 8;
-                if (!tempo) { tempo = 1; }
-            }
-            u16 sum = (u16)(s_tempo_acc + tempo);
-            s_tempo_acc = (u8)sum;
-            if (sum > 255) {
-                for (u32 i = 0; i < SONG_TRACKS; i++) {
-                    if (s_tracks[i].active) { advance_track(&s_tracks[i]); }
-                }
-                fade_tick(&s_tempo);
-                fade_tick(&s_echo_volume);
-                fade_tick(&s_echo_feedback);
-                for (u32 tap = 0; tap < ECHO_TAPS; tap++) { fade_tick(&s_echo_filter[tap]); }
-            }
+            advance_music_clock();
         }
         /* Carry the fractional overshoot into the next tick. */
         u32 count = ((u32)s_tick_acc + 999u) / 1000u;
@@ -1180,6 +1190,7 @@ void gba_music_mix_frame(void)
         offset += count;
         s_tick_acc -= (s32)(count * 1000u);
     }
+    s_half ^= 1u;
 }
 
 /* A hardware frame consumes exactly 304 stereo samples, even if a map
@@ -1202,7 +1213,7 @@ void gba_music_vblank(void)
     }
 }
 
-/* Start work at line zero. Keep VBlank free for OAM, palettes and affine
+/* Leave the first 18 VBlank lines for OAM, palettes and affine
  * registers. Even during a blocking Field load the mixer runs once per LCD
  * frame. The first call fills page 0 while the FIFO reads silent page 1. */
 static void mix_scanline(void)

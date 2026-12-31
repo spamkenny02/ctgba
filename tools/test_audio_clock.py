@@ -3,7 +3,25 @@ from gba_probe import GbaProbe
 import headless_test as ht
 
 
+def check_full_intro():
+    # The unskipped title reaches eight voices after the short boot test.
+    p = GbaProbe()
+    try:
+        p.gba.run(180)
+        half = p.syms["s_half"]
+        previous = p.read_u8(half)
+        for frame in range(181, 2101):
+            p.gba.run(1)
+            current = p.read_u8(half)
+            assert current != previous, f"Late title buffer at frame {frame}"
+            previous = current
+        print("[PASS] 1920 consecutive stereo buffers through the unskipped title")
+    finally:
+        p.close()
+
+
 def main():
+    check_full_intro()
     p = GbaProbe()
     try:
         g = p.gba
