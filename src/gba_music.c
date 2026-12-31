@@ -101,7 +101,9 @@ static EWRAM_BSS s16 s_echo_line[ECHO_MAX_SAMPLES];
 static u16 s_echo_length, s_echo_pos;
 static bool s_echo_active;
 static u8  s_tempo_acc;
-static u8  s_master_vol = 127;
+static IntFade s_song_mix;
+static u8 s_mix_steps_left;
+enum { SONG_MIX_FADE_STEPS = 7 };
 static bool s_paused;
 static bool s_playing;
 static s32 s_tick_acc;
@@ -243,9 +245,9 @@ static void update_track_gains(MusicTrack *t)
     if (v > 127) { v = 127; }
     v += (2 * (t->tremolo.level >> 8) * v) >> 8;
 
-    s32 vol = (v * (s32)t->expression) >> 8;
+    s32 vol = (v * fade_val(&s_song_mix)) >> 8;
+    vol = (vol * (s32)t->expression) >> 8;
     vol = (vol * (s32)s_song_vol) >> 8;
-    vol = (vol * (s32)s_master_vol) >> 7;
 
     s32 right = fade_val(&t->pan) + (t->pan_loop_level >> 8);
     if (right < 0)   { right = 0; }
@@ -254,6 +256,20 @@ static void update_track_gains(MusicTrack *t)
 
     t->gain_l = (s8)((vol * left) >> 8);
     t->gain_r = (s8)((vol * right) >> 8);
+}
+
+static void refresh_song_gains(void)
+{
+    for (unsigned i = 0; i < SONG_TRACKS; i++) {
+        update_track_gains(&s_tracks[i]);
+    }
+}
+
+void gba_music_fade_song(u8 ticks, u8 volume)
+{
+    s_song_mix.level = fade_val(&s_song_mix) * 256;
+    fade_start(&s_song_mix, volume, ticks);
+    if (!ticks) { refresh_song_gains(); }
 }
 
 enum { LFO_SHAPE_DOWN = 1, LFO_SHAPE_BOTH = 2 };
@@ -753,6 +769,8 @@ void gba_music_init(void)
     s_paused = false;
     s_playing = false;
     s_saved_song_valid = false;
+    fade_set(&s_song_mix, 255);
+    s_mix_steps_left = SONG_MIX_FADE_STEPS;
     fade_set(&s_tempo, 94);
 
     REG_SNDSTAT  = SSTAT_ENABLE;
@@ -791,6 +809,8 @@ void gba_music_play_part(u8 song_id, bool second_part)
         s_echo_volume = s_saved_song.echo_volume;
         s_echo_feedback = s_saved_song.echo_feedback;
         s_echo_active = s_saved_song.echo_active;
+        gba_music_fade_song(0, 16);
+        gba_music_fade_song(16, 255);
         s_paused = false;
         s_playing = true;
         return;
@@ -975,6 +995,10 @@ void gba_music_mix_frame(void)
     while (offset < MUSIC_BUF_SAMPLES) {
         if (s_tick_acc <= 0) {
             s_tick_acc += STEP_PERIOD_M;
+            if (s_song_mix.ticks_left && --s_mix_steps_left == 0) {
+                s_mix_steps_left = SONG_MIX_FADE_STEPS;
+                if (fade_tick(&s_song_mix)) { refresh_song_gains(); }
+            }
             u16 sum = (u16)s_tempo_acc + (u8)fade_val(&s_tempo);
             s_tempo_acc = (u8)sum;
             if (sum > 255) {

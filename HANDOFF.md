@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+`SOUND_SONG_VOLUME` pilote maintenant le niveau de la couche musicale. Les fondus avancent tous les sept pas de 5,25 ms. La reprise `KEEP` remonte de 16 à 255 en 16 pas de fondu. Un diagnostic forcé ARM7TDMI confirme ces deux bornes et la mise à zéro immédiate par commande. Le niveau zéro ne stoppe pas le séquenceur GBA. Le build, la régression et le test de continuité du titre passent. Pile IWRAM libre de 4 792 octets et EWRAM libre de 800 octets.
+
 `KEEP` sauvegarde un seul morceau en EWRAM avant de lancer son remplaçant. Redemander le morceau sauvegardé restaure ses huit pistes, sa phase fractionnaire de tick et ses réglages d'écho. La ligne de retard repart vide et la reprise conserve la position PCM GBA, sans le retrigger ni le fondu du pilote SNES. Un diagnostic forcé ARM7TDMI confirme que les huit états et la phase du tick sont identiques avant l'interruption et après la reprise. Build et régression mGBA passent. La sauvegarde du séquenceur coûte 1 456 octets d'EWRAM et laisse 800 octets libres. Pile libre de 4 920 octets.
 
 Le pont transmet la partie demandée par `SOUND_SONG_SECOND_PART` et sa variante `KEEP`. `SoundPlayAnew` repart de la partie mémorisée. Un diagnostic forcé ARM7TDMI démarre un morceau dont les deux tables diffèrent et vérifie les huit curseurs après la commande de seconde partie, le redémarrage, puis la commande de première partie. Le build et la régression mGBA passent. Le diagnostic ne valide pas la reprise à la position exacte sous `KEEP`. ROM de 17 434 692 octets et pile libre de 4 928 octets.
