@@ -111,6 +111,11 @@ void SoundRequest(u8 command, u8 value_1, u8 value_2, u8 value_3)
     case SOUND_PAUSE:
         gba_music_pause(value_1 != 0u);
         break;
+    case SOUND_SONG_LEVEL: {
+        extern void gba_music_set_song_level(u8 level);
+        gba_music_set_song_level(value_1);
+        break;
+    }
     default:
         break;
     }

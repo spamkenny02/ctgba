@@ -87,9 +87,11 @@ typedef struct MusicTrack {
 
 static MusicTrack s_tracks[SONG_TRACKS];
 static u8  s_song_id;
+static u8  s_song_level;
 static u8  s_song_mark;
 
 u8 gba_music_song_mark(void) { return s_song_mark; }
+void gba_music_set_song_level(u8 level) { s_song_level = level; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
 static IntFade s_echo_volume, s_echo_feedback;
@@ -420,7 +422,11 @@ static void follow_track_flow(const SoundEvent *e, u32 *index, MusicLoop *loops,
         }
         break;
     case EVENT_JUMP:
+    case EVENT_EFFECT_TRACK:
         (*index) = e->target;
+        break;
+    case EVENT_JUMP_AT_LEVEL:
+        if (s_song_level >= e->value) { *index = e->target; }
         break;
     default: break;
     }
@@ -664,6 +670,8 @@ static void advance_track_events(MusicTrack *t)
         case EVENT_LOOP_END:
         case EVENT_JUMP_ON_PASS:
         case EVENT_JUMP:
+        case EVENT_EFFECT_TRACK:
+        case EVENT_JUMP_AT_LEVEL:
             follow_track_flow(e, &t->event_idx, t->loops, &t->loop_depth);
             break;
         default:
@@ -732,6 +740,7 @@ void gba_music_play(u8 song_id)
     }
     memset(s_tracks, 0, sizeof(s_tracks));
     s_song_id   = song_id;
+    s_song_level = 0;
     s_song_mark = 0u;
     s_song_vol  = sound_songs[song_id].volume;
     u32 delay = sound_songs[song_id].echo_length & 15u;
