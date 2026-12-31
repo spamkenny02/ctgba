@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le rapport build/tests/title_audio.json inclut la crête PCM par fenêtre. Entre les frames 211 et 950, le RMS médian par fenêtre est de 115 sur GBA contre 515 sur SNES, et la crête maximale atteint 9 792 contre 14 319. Ces chiffres incluent le chemin audio de chaque émulateur. Les quatre PNG de régression du titre, du menu et du dialogue ont été inspectés.
+
 La transposition est appliquée au déclenchement de la note. Un glissando lancé sur une liaison utilise la note mémorisée, même si une commande a changé la transposition entre les deux événements. Un diagnostic forcé ARM7TDMI confirme ce cas. Le build et la régression mGBA passent. Le test du titre détecte le début du signal à la frame 155 dans les deux émulateurs et 74 fenêtres consécutives avec du signal. La fidélité du mixage reste à mesurer.
 
 Les commandes globales de tempo et de hauteur utilisent maintenant des ratios signés séparés, immédiats ou progressifs. Un diagnostic forcé ARM7TDMI confirme qu'une commande combinée de −64 réduit une hauteur de 4 096 à 3 072 puis qu'un fondu de hauteur à +64 la porte à 6 144 en laissant le ratio de tempo intact. La commande de niveau musical est bornée à quatre bits par masque. Le build et la régression mGBA passent. EWRAM libre de 800 octets et pile libre de 4 768 octets.

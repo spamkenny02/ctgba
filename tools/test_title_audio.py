@@ -19,9 +19,11 @@ class StereoEnergy:
 
     def clear(self):
         self.frames = self.left = self.right = self.cross = 0
+        self.peak = 0
 
     def add(self, left, right):
         self.frames += 1
+        self.peak = max(self.peak, abs(left), abs(right))
         self.left += left * left
         self.right += right * right
         self.cross += left * right
@@ -32,6 +34,7 @@ class StereoEnergy:
         return {
             "end_frame": end_frame,
             "samples": self.frames * 2,
+            "peak": self.peak,
             "rms": math.sqrt(total / (2 * frames)),
             "left_rms": math.sqrt(self.left / frames),
             "right_rms": math.sqrt(self.right / frames),
