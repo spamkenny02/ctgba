@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Guardian](#guardian-du-dôme-darris) · [2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,41 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Guardian du dôme d’Arris
+
+Build Linux `27b24f6a`, 17 429 168 octets, en-tête B2=96 et BD=F0. Fin EWRAM 02039144 (28 348 octets disponibles), fin des données IWRAM 0300613C (pile de 7 620 octets). Régression `tools/test_realgame.py` réussie. Le test du Dragon Tank avec `--future` revient au monde 2, scénario 51.
+
+Les trois tests suivants utilisent l’emplacement 1 de sauvegardes locales distinctes et les touches de mGBA. Les sauvegardes et captures restent hors Git.
+
+```sh
+python3 tools/test_arris.py /chemin/sav2300.sav --lab
+python3 tools/test_arris.py /chemin/savarris.sav
+python3 tools/test_arris.py /chemin/savguardian.sav --after
+```
+
+- Depuis Bangor, traversée des deux secteurs du labo 16 (0xD4 et 0xD5) avec trois combats, puis entrée à Arris (0xD6).
+- Depuis la carte devant Arris (CTS2, CRC-32 4931E331), rencontre avec Doan, repos à l’Enertron, sous-sol (0xD8) et poutrelles (0xDD). Dans l’arène 0xDB, le Guardian commence à 1 200 PV et les deux Bits à 200 chacun. Deux régénérations, puis victoire et gain de 1 000 G. Crono est KO à la fin du combat, Lucca a 30 PV et Marle 74.
+- Après la victoire, retour par les poutrelles et repos à l’Enertron. Sauvegarde sur le point du dôme (CTS2, CRC-32 B43A5FAF). La reprise à froid permet de retraverser l’arène vide et d’accéder à la réserve (0x158).
+
+Le panneau bas cachait les trois héros. Pour le Guardian (ennemi 0xD4), le rendu décale le décor et remonte les sprites par combattant, avec leurs marqueurs et mains de ciblage. Le moteur conserve ses positions de combat. Le test contrôle les quatre entrées OAM de chaque héros et les quatre coins du marqueur dans la zone de 240 × 112. Les effets isolés restent positionnés approximativement.
+
+#### Mesures du rendu de combat
+
+Sur le diagnostic du Dragon Tank, chaque étape cumule les modifications des lignes précédentes. Les chiffres indiquent le nombre de VBlank écoulés pour 90 intervalles entre lectures de la manette. Le pont reste à 151 VBlank.
+
+| Étape | mGBA | MiSTer GBA |
+|---|---:|---:|
+| Référence `32363fdd` | 483 | 483 |
+| Copie groupée des lignes de fenêtres | 465 | — |
+| DMA3 16 bits pour les palettes OBJ et l’effacement derrière le panneau | 455 | — |
+| Élimination des sprites masqués avant la copie | 373 | — |
+| Mise à jour groupée des palettes du fond, `be76f92d` | 367 | 367 |
+| Avec le cadrage du Guardian, `00f92274` | 378 | 378 |
+
+Le diagnostic final passe de 11,13 à 14,22 mises à jour/s (+27,8 %). Le résultat intermédiaire de 14,65 ne décrit pas la ROM finale. Les trois diagnostics FPGA atteignent le stade 5. Cartouches temporaires supprimées, retour au menu, version permanente inchangée.
+
+Pour le Guardian, comparaison sous mGBA des ROM jouables `411a5e55` et `27b24f6a`, sur les 90 premiers intervalles du compteur `battle_screen.frames` après la séquence de `approach`, sans nouvelle touche. Les 651 VBlank passent à 345 (8,26 à 15,58 Hz), avec un 95ᵉ percentile de 15 puis 6 VBlank. La cadence varie suivant l’animation. Ces résultats ne couvrent pas tout le combat. Les séries de terrain repos, marche et place passent de 54,46 / 57,19 / 37,86 Hz à 54,46 / 57,93 / 37,23 Hz. Le trajet d’Arris et la victoire sont vérifiés en émulation uniquement. Aucun changement audio.
 
 ### Performances du Dragon Tank
 

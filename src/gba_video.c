@@ -44,6 +44,15 @@ void gba_video_set_bg_palette(u16 index, u16 bgr15)
     }
 }
 
+/* Update the eight background palettes in one pass, leaving UI banks alone. */
+void gba_video_set_bg_bank(const u16 *colours)
+{
+    for (unsigned i = 0; i < 128; ++i) {
+        s_bg_pal_shadow[i] = colours[i] & 0x7fffu;
+    }
+    s_pal_dirty = true;
+}
+
 void gba_video_set_scroll(u8 bg, s16 x, s16 y)
 {
     if (bg < 4u) {

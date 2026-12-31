@@ -42,6 +42,7 @@ void gba_video_init(void);
 void gba_video_set_mode(u8 gba_mode);
 void gba_video_set_brightness(u8 level_0_to_15);
 void gba_video_set_bg_palette(u16 index, u16 bgr15);
+void gba_video_set_bg_bank(const u16 *colours);
 void gba_video_set_scroll(u8 bg, s16 x, s16 y);
 void gba_video_vblank_flush(void);
 

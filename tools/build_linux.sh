@@ -25,7 +25,7 @@ compile_native() {
     case "$obj" in
         field/screen_lines.c) opts=(-include include/gba_field_lines.h);;
         scene/scene_video.c) opts=(-DSceneMapPut=gba_native_SceneMapPut);;
-        btlgfx/btlgfx_screen_state.c) opts=(-include include/gba_battle_lines.h);;
+        btlgfx/btlgfx_screen_state.c) src=src/gba_battle_lines.c;;
         world/map_load.c) opts=(-include include/gba_map_load_guard.h);;
         system/*window.c|system/window_wipe.c) opts=(-include include/gba_window_bounds.h);;
     esac

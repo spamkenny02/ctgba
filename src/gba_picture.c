@@ -647,12 +647,53 @@ static int bag_scroll_pixels(void)
     return menu_step >= 2u && bag_cursor > 7u ? (bag_cursor - 7) * 16 : 0;
 }
 
+/* The Guardian's head belongs to the backdrop. A single camera translation
+ * that includes the party at y=185 would discard most of the boss. Keep
+ * the head and project each fighter as a unit into the 112-pixel arena. */
+static bool guardian_battle(void)
+{
+    return picture.sprite_tiles == &battle_sprite_tiles &&
+           battle_request.enemies[0].there && battle_request.enemies[0].kind == 0xd4u;
+}
+
+static int guardian_lift(unsigned fighter)
+{
+    int y = figure_mover(fighter)->y;
+    if (y <= 80) { return 0; }
+    /* Leave the Bits above the party even at the bottom of their orbit. */
+    return fighter < MEMBERS ? (y - 80) / 2 : (y - 80) * 3 / 4;
+}
+
+static void guardian_sprite(Sprite *sp, unsigned i)
+{
+    if (sp->tile >= FIGURE_TILES) {
+        unsigned n = (sp->tile - FIGURE_TILES) / (FIGURE_ROOM * FIGURE_ROOMS);
+        if (n < FIGHTERS) { sp->y -= guardian_lift(n); }
+    } else if (i < menu_sprite_count) {
+        if (sp->tile == 6 && battle_menu.active < MEMBERS) {
+            sp->y -= guardian_lift(battle_menu.active);
+        } else {
+            for (unsigned n = 0; n < FIGHTERS; ++n) {
+                if (figures[n].present &&
+                    menu_sprites[i].x == figure_mover(n)->x + figures[n].body_x - 16 &&
+                    menu_sprites[i].y == figure_mover(n)->y + figures[n].body_y) {
+                    sp->y -= guardian_lift(n);
+                    break;
+                }
+            }
+        }
+    } else if (sp->y > 80) {
+        sp->y -= (sp->y - 80) / 2;
+    }
+}
+
 /* Keep the formation in frame on the shorter screen. Anchor the crop
  * to starting positions so attacks and damage numbers never move it.
  * Leave four pixels below the lowest member for the selection marker. */
 static int battle_view_y(bool tank)
 {
     if (picture.sprite_tiles != &battle_sprite_tiles) { return 0; }
+    if (guardian_battle()) { return battle_screen.windows_low ? 32 : -16; }
     /* Reserve the six-row panel below the Dragon Tank. */
     if (battle_screen.windows_low) {
         return tank ? 48 : 0;
@@ -672,9 +713,12 @@ static void flush_sprites_oam(int view_x, int view_y)
 {
     u32 oam_slot = 0;
     u16 battle_tile = 0;
+    bool guardian = guardian_battle();
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
+        if (!picture.sprites[i].shown) { continue; }
         Sprite adjusted = picture.sprites[i];
+        if (guardian) { guardian_sprite(&adjusted, i); }
         adjusted.x -= view_x;
         adjusted.y -= view_y;
         if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
@@ -694,7 +738,6 @@ static void flush_sprites_oam(int view_x, int view_y)
             adjusted.y -= (SCREEN_LINES - GBA_SCREEN_HEIGHT) / 2;
         }
         const Sprite *sp = &adjusted;
-        if (!sp->shown) { continue; }
         u16 hf = sp->hflip ? ATTR1_HFLIP : 0u;
         u16 vf = sp->vflip ? ATTR1_VFLIP : 0u;
         /* SNES priority 3=front..0=back -> GBA priority 0=front..3=back. */
@@ -856,15 +899,21 @@ void picture_send(void)
     for (u16 i = 16u; i < 128u; i++) {
         if (picture.colours[i] != 0u) { has_bg_pal = true; break; }
     }
-    if (has_bg_pal) {
+    if (has_bg_pal && picture.sprite_tiles == &battle_sprite_tiles) {
+        gba_video_set_bg_bank(picture.colours);
+    } else if (has_bg_pal) {
         for (u16 i = 0; i < (fine_scene ? 256u : 128u); i++) {
             gba_video_set_bg_palette(i, picture.colours[i]);
         }
     }
     /* 16-bit copy avoids GBA DMA3 32-bit alignment truncation (picture.colours
      * can sit at 2 mod 4, which shifted every OBJ palette entry by +1!). */
-    for (u16 i = 0; i < 128u; i++) {
-        pal_obj_mem[i] = picture.colours[128u + i];
+    if (picture.sprite_tiles == &battle_sprite_tiles) {
+        dma_cpy(pal_obj_mem, &picture.colours[128], 128, 3, DMA_CPY16);
+    } else {
+        for (u16 i = 0; i < 128u; i++) {
+            pal_obj_mem[i] = picture.colours[128u + i];
+        }
     }
     /* On MENU_SAVE, native code pre-draws the "Erase old save? Yes/No" box on
      * BG0 cols 22..29 rows 0..11 and hides it with an HDMA window mask until
@@ -927,9 +976,7 @@ void picture_send(void)
          * GBA exposes eight additional banks. Copy halfwords as for banks 0-7
          * because the native Picture palette storage may be only 2-byte aligned.
          */
-        for (u16 i = 0; i < 128u; i++) {
-            pal_obj_mem[128u + i] = picture.more_colours[i];
-        }
+        dma_cpy(&pal_obj_mem[128], picture.more_colours, 128, 3, DMA_CPY16);
         bool windows = battle_screen.layout != LAYOUT_LEAVING &&
                        battle_screen.layout != LAYOUT_NO_WINDOWS;
         if (windows) {
@@ -949,7 +996,7 @@ void picture_send(void)
             /* Keep the current panel and divider intact until overwritten.
              * Clearing them during scanout leaves transparent horizontal gaps. */
             u32 clear_start = top ? 0u : 7u * 32u;
-            for (u32 i = 0; i < 13u * 32u; i++) { se_mem[22][clear_start + i] = 256u; }
+            dma_fill(&se_mem[22][clear_start], 256u, 13u * 32u, 3, DMA_FILL16);
             for (u32 y = 0; y < 6u; y++) {
                 for (u32 x = 0; x < 30u; x++) {
                     u32 source = x + (panel && x >= spacer ? 1u : 0u);
