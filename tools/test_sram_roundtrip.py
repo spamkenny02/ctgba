@@ -67,10 +67,20 @@ def reach_free_house(p):
     raise AssertionError("Field control not restored after naming")
 
 
+def check_starting_inventory(p, raw):
+    # ARM Game offsets from system/game.h. This route never spends money.
+    game = p.syms["game"]
+    assert p.read_u32(game + 1132, raw) == 400, "Wrong starting purse"
+    story = game + 1248
+    assert p.read_u16(story + 0x1CD, raw) == 0x100, "Wrong shop multiplier"
+    assert p.read_u8(story + 0x1DF, raw) == 0x80, "Crono should stay in the party"
+
+
 def main():
     p = GbaProbe()
     try:
         raw = reach_free_house(p)
+        check_starting_inventory(p, raw)
         start_place = p.read_u16(p.syms["s_last_place"], raw)
         assert start_place == 1, f"Expected Place 1, got {start_place}"
         # Exit house to World 1000 AD where SAVE is naturally enabled
@@ -90,6 +100,7 @@ def main():
         assert fw(p, p.snapshot()) == "MenuFrameWork", f"Could not open MENU_MAIN, got {fw(p, p.snapshot())}"
         p.gba.run(90)
         p.gba.screenshot("sram_01_menu_main.png")
+        assert p.read_u8(p.syms["menu_screen"], p.snapshot()) == 0, "Unexpected submenu before input"
         # Native menu enums: CHOICE_SAVING = 5, SCREEN_SAVING = 6.
         for _ in range(12):
             raw = p.snapshot()
@@ -143,6 +154,7 @@ def main():
         # Wait for World fade-in & palette upload to finish before screenshot
         p2.gba.run(300)
         raw = p2.snapshot()
+        check_starting_inventory(p2, raw)
         restored_fw = fw(p2, raw)
         p2.gba.screenshot("sram_04_restored_world.png")
         assert restored_fw in ("WorldFrameWork", "FieldFrameWork"), f"Unexpected fw {restored_fw}"

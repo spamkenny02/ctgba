@@ -4,6 +4,10 @@
  * native/ct object files (field + world + battle + btlgfx + scene + menu + data).
  */
 #include "gba_platform.h"
+#include "field/field_objects.h"
+#include "input/touch.h"
+#include "input/typing.h"
+#include "data/touch_texts.h"
 #include "video/picture.h"
 #include "video/view.h"
 #include "system/game.h"
@@ -32,6 +36,21 @@ void gba_set_pending_save_slot(u8 slot)
     s_pending_save_slot = slot;
 }
 
+/* Both boot paths skip Place 0. Script 0x17 assigns the purse, the
+ * 8.8 shop multiplier, fixed party member and Leene encounter flag
+ * at offsets 0xB9..0xDF. Never apply these defaults to a loaded save. */
+void gba_new_game(void)
+{
+    extern void MenuNewGameMemory(void);
+    MenuNewGameMemory();
+    game.begun = true;
+    game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
+    game.money = 400u;
+    game.story[STORY_SHOP_PRICES + 1] = 1u;
+    game.story[STORY_MEMBERS_WHO_STAY] = 0x80u;
+    game.story[0x54] |= 0x80u;
+}
+
 void quick_save_return(void)
 {
     /* GameMain() calls start_game() which memsets game up to story before
@@ -47,16 +66,7 @@ void quick_save_return(void)
     if (game.begun) {
         return;
     }
-    extern void MenuNewGameMemory(void);
-    MenuNewGameMemory();
-    game.begun = true;
-    game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = 1u /* FACE_DOWN */ };
-    for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
-    game.march[0] = CRONO;
-    game.story[0] = 0;
-    /* Place 0 (script 0x17, offset 0xDE) sets story[0x54] bit 7 (0x80) at New Game,
-     * which enables Marle's initial appearance in Place 439 (Leene's Bell). */
-    game.story[0x54] |= 0x80u;
+    gba_new_game();
 }
 
 void MoviePlay(unsigned number) { (void)number; }
@@ -90,17 +100,17 @@ void language_names_fit(Game *of) { (void)of; }
 
 /* Touch/keyboard stubs (GBA has physical buttons only) */
 bool touch_shows(void) { return false; }
-int  touch_choice(void) { return -1; }
+TouchChoice touch_choice(void) { return (TouchChoice){ .on = -1, .taken = -1 }; }
 int  touch_column_beside_stick(void) { return 0; }
-bool touch_point(int *x, int *y) { (void)x; (void)y; return false; }
-bool touch_spot_held(unsigned spot) { (void)spot; return false; }
-void touch_asked_spots(const void *spots, unsigned count) { (void)spots; (void)count; }
-void touch_script_asks(unsigned kind) { (void)kind; }
-void touch_script_deed(unsigned deed) { (void)deed; }
-const void *touch_text(const void *texts, u16 *number) { (void)number; return texts; }
+TouchPoint touch_point(void) { return (TouchPoint){0}; }
+bool touch_spot_held(TouchSpot spot) { (void)spot; return false; }
+u64 touch_asked_spots(void) { return 0; }
+void touch_script_asks(u16 place, Buttons button) { (void)place; (void)button; }
+TouchDeed touch_script_deed(void) { return DEED_NONE; }
+const BlockSet *touch_text(const BlockSet *texts, u16 *number) { (void)number; return texts; }
 
 bool typing_needs_keyboard(void) { return false; }
-int  typing_next(void) { return 0; }
+char typing_next(void) { return 0; }
 void typing_switch_keyboard(void) {}
 
 /* Affine Figure helpers (video/picture.h) */

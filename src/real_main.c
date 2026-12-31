@@ -7,6 +7,7 @@
 #include "gba_platform.h"
 #include "gba_field_rom.h"
 #include "gba_ui.h"
+#include "gba_tunnel.h"
 #include "data/data.h"
 #include "field/field.h"
 #include "field/field_frame.h"
@@ -90,6 +91,11 @@ static void write_figure_tile_1d(u32 vram_tile, const Tile *tile, bool hflip)
     }
 }
 
+/* Large enemies may remain script objects after a win. In Manoria the
+ * ROM renderer would redraw Yakra even though Battle removed his figure.
+ * Only suppress that returned sprite, leaving scripted actors untouched. */
+static bool s_yakra_gone;
+
 static void sync_real_field_sprites(u16 frame)
 {
     (void)frame;
@@ -132,6 +138,8 @@ static void sync_real_field_sprites(u16 frame)
         if (o->out_of_play || o->drawing_state <= 0 || !o->has_sprites || o->x == NO_PLACE_YET) {
             continue;
         }
+        if (s_yakra_gone && i == battle_objects[0] &&
+            o->type == OBJECT_ENEMY && o->kind == 0x90u) { continue; }
         if (o->look.figure >= FIGURES || o->look.poses >= figure_poses.count) {
             continue;
         }
@@ -184,6 +192,15 @@ static void sync_real_field_sprites(u16 frame)
         u8 gba_prio = (o->lower_priority >= 2u || o->upper_priority >= 2u)
                       ? 1u
                       : (u8)(3u - (o->lower_priority & 3u));
+        /* The canyon arrival script leaves both priorities unset while
+         * the leader drops from the gate. Keep the two gate halves and
+         * leader above the opaque grass only during this cutscene. */
+        if (s_last_place == 0x71u && !field_party.player_control &&
+            !o->lower_priority && !o->upper_priority &&
+            (vis[v] == field_party.members[0] ||
+             ((o->x >> 4) == 136 && (o->y >> 4) == 95))) {
+            gba_prio = 1u;
+        }
         for (unsigned p = 0; p < count && oam_slot < 128u && (vram_tile + 4u) <= 1024u; p++) {
             const PoseSprite *sp = &parts[p];
             s16 sx = (s16)(ox + sp->dx);
@@ -323,7 +340,7 @@ static void configure_game_video(void)
 
 static void start_or_load_game(bool want_continue)
 {
-    extern void MenuNewGameMemory(void);
+    extern void gba_new_game(void);
     extern int  MenuSaveCheck(unsigned place);
     extern void MenuSaveRead(unsigned place);
     extern void gba_set_pending_save_slot(u8 slot);
@@ -341,15 +358,7 @@ static void start_or_load_game(bool want_continue)
         }
     }
     if (!loaded_save) {
-        MenuNewGameMemory();
-        game.begun = true;
-        game.arrival = (Arrival){ .place = 1u, .x = 10u, .y = 10u, .facing = FACE_DOWN };
-        for (u32 i = 0; i < MARCHERS; i++) { game.march[i] = NOBODY; }
-        game.march[0] = CRONO;
-        game.story[0] = 0;
-        /* Place 0 (script 0x17, offset 0xDE) sets story[0x54] bit 7 (0x80) at New Game,
-         * which enables Marle's initial appearance in Place 439 (Leene's Bell). */
-        game.story[0x54] |= 0x80u;
+        gba_new_game();
     }
     gba_world_stream_reset();
     bool is_world = (game.arrival.place >= 0x1F0u && game.arrival.place <= 0x1F7u);
@@ -387,11 +396,13 @@ int main(void)
 
     u16 frame = 0;
     void (*last_fw)(void) = NULL;
+    bool flying = false;
     for (;;) {
         VBlankIntrWait();
         gba_input_poll();
         pads_read();
         if (gba_restart_requested) {
+            if (flying) { gba_tunnel_leave(); flying = false; }
             gba_restart_requested = false;
             bool continue_game = gba_run_title_screen();
             flow_restart();
@@ -413,7 +424,15 @@ int main(void)
                             cur_fw == BattleGfxFrameWork ||
                             cur_fw == SceneFrameWork);
         bool in_tunnel_mode = (cur_fw != NULL && cur_fw != FieldFrameWork && !in_pic_mode);
-        if (in_tunnel_mode) {
+        bool tunnel = in_tunnel_mode && picture.mode == 3 && picture.wide && picture.tall;
+        if (flying && !tunnel) {
+            gba_tunnel_leave();
+            configure_game_video();
+            s_last_place = 0xFFFFu;
+        }
+        if (tunnel) {
+            gba_tunnel_publish(!flying);
+        } else if (in_tunnel_mode) {
             if (cur_fw != last_fw) {
                 if (s_warp_hblank_on) {
                     irq_disable(II_HBLANK);
@@ -486,6 +505,13 @@ int main(void)
                 REG_BG1CNT = BG_CBB(0) | BG_SBB(24) | BG_4BPP | BG_REG_64x64 | BG_PRIO(bg1_front ? 1 : 2);
             }
             bool left_pic_mode = (last_fw != NULL && last_fw != FieldFrameWork);
+            if (game.arrival.place != s_last_place) { s_yakra_gone = false; }
+            if (last_fw == BattleGfxFrameWork) {
+                const BattleEnemyPlace *boss = &battle_request.enemies[0];
+                s_yakra_gone = game.arrival.place == 0xC6u &&
+                    game.story[STORY_BATTLE_RESULT] == BATTLE_WON &&
+                    boss->there && boss->kind == 0x90u && !boss->seen;
+            }
             if (left_pic_mode || game.arrival.place != s_last_place) {
                 if (left_pic_mode) {
                     gba_ui_init();
@@ -511,9 +537,10 @@ int main(void)
             sync_real_field_sprites(frame);
             sync_native_dialogue_bg2();
         }
+        flying = tunnel;
         last_fw = cur_fw;
         frame++;
         gba_music_mix_frame();
-        gba_video_vblank_flush();
+        if (!flying) { gba_video_vblank_flush(); }
     }
 }

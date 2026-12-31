@@ -1,6 +1,8 @@
 # Chrono Trigger — Game Boy Advance (`native/gba`)
 
-État actuel vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
+[Dernière validation et sauvegardes avant et après Yakra](#victoire-contre-yakra)
+
+État historique vérifié (transition `CONTINUER → World` sans flash, Mode 7 `f-1` + `center_round`, SRAM `CTS2` et équivalence PCM re-vérifiée après `b89a920`) :
 * **ROM principale (`build/ct_gba_realgame.gba`)** : **`17 431 924 B`** (`16,62 Mo / 32,00 Mo`), header `0xB2 = 0x96`, checksum `0xBD = 0xF0`.
 * **Mémoire hardware GBA** : `EWRAM end = 0x0203D524` (**`10 972 B` libres**), `IWRAM data_end = 0x030067E8` (**`5 912 B` de pile libre**).
 * **Comparaison SNES/GBA (`test_title_intro.py --pixels`)** : **`1 946` phases**, `0` divergence, `max_hardware_drift = 0`, **`1 288` images consécutives `f813..f2100` identiques en RGB5**. Silhouettes verrouillées **`f180=0.996`**, **`f300..f1800=1.000`** et écarts RGB5 **`f180=2 626`**, **`f300=179`**, **`f540=405`**, **`f780=184`**.
@@ -44,6 +46,100 @@ Correctif Battle suivant — allocation privée des tables de lignes ramenée de
 Dernier correctif local après `d3c2a50` — bornage des producteurs de fenêtres aux 224 lignes natives via `include/gba_window_bounds.h`. Il supprime une corruption mémoire observée pendant la transition vers Battle. ROM principale 16 785 388 octets, régression `[ALL PASS]`, EWRAM libre 2 228 octets, pile IWRAM libre 5 144 octets. L'entrée Battle et son retour restent à valider. Voir le diagnostic détaillé dans `HANDOFF.md`.
 
 Portage natif **Game Boy Advance (ARM7TDMI, 16,78 MHz, 240×160)** construit à partir des sources **`native/ct`** (`jeff-strutb/chronotrigger`) et de la ROM légale fournie localement (`references/Chrono Trigger (USA).sfc`, **aucune donnée protégée versionnée**).
+
+### Reconstruction Linux depuis c470c10 et correction des entrées
+
+- Moteur `62fd5bc`, cartouche US SHA-1 `de5822f4f2f7a55acb8926d4c0eaa63d5d989312`. Le pack contient **426 sections, 14 334 576 octets**, index identique au dépôt. L'ancien décompte de 420 est obsolète.
+- Depuis `native/gba`, lancer `bash tools/build_linux.sh` avec devkitPro (`DEVKITPRO`, `DEVKITARM`, `LIBTONC`, gbafix). `--code-only` réutilise les données converties. Les tests acceptent `MGBA_LIBRETRO` et `SNES9X_LIBRETRO`. Installation testée avec GCC ARM 13.3.Rel1, crt0 devkitPro 1c0c102, libtonc ccc03fa, gbafix 054d507 et newlib nosys. Cette chaîne de substitution diffère de devkitARM Windows.
+- Avant correction, 17 425 436 octets. Test général, Leene nord, intro et intégrité SRAM 8/8 réussis. Échec du parcours SRAM dès le menu. Sans touche, `menu_buttons=0x80` ouvrait Équipement. Le stub `touch_point` renvoyait un booléen alors que l'appelant attend une structure. Les stubs utilisent maintenant les déclarations amont. Le test vérifie les écrans 0 et 6 avant écriture.
+- Après correction, 17 425 452 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile disponible 6 500 octets. Tests mGBA réussis pour le jeu, la sauvegarde CTS2 (1 824 octets, CRC 1D212D4A, reprise World, corruption rejetée), Leene nord aux touches (y=299) et l'intro (1 288 images RGB5 identiques de 813 à 2100). À 180/300/540/780, 2 626/179/405/184 pixels différents. Aucun résultat FPGA déduit de ces tests.
+
+### MENU_MAIN, panneau Équipement
+
+Le cadre BG1 de 16 cases et ses huit sprites (six icônes et deux flèches) sont déplacés de 64 pixels vers la gauche sur cet aperçu. La rotation des 24 premières colonnes des lignes 12 à 17 conserve le fond. Vérification visuelle de `sram_01_menu_main.png` et `sram_02_save_screen.png`. Tests général et SRAM réussis, ROM 17 425 644 octets, en-tête 96/F0, EWRAM 0x0203C51C, IWRAM 0x0300659C, pile 6 500 octets. Pas de nouvelle RAM statique.
+
+### Combat et parcours reproductible Linux
+
+La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compare les deux ports. Sur le moteur de Jeff Strutb, la première fenêtre de commandes laisse visibles les deux dernières cases du nom anglais de l'ennemi. Confirmé sur le build Linux de c470c10, capture `att2.png` et valeurs BG2 `E0C6 E0C9` après « Att. ». Le rendu masque ces deux cases quand seule la première fenêtre les chevauche. La seconde commande conserve ses propres caractères. Aucune modification du moteur ni du texte source.
+
+- Reconstruction complète et incrémentale identiques, SHA-256 `b67c9bf5dcf6aa13b54feda3382639ebab0c7728423c1089e22e952c67424ba5`. **17 425 740 octets**, B2=96, BD=F0, EWRAM 0x0203C51C (15 076 libres), IWRAM 0x0300659C (6 500 libres avant la pile).
+- Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
+- `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
+- Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Victoire contre Yakra
+
+**Compilation Linux.** ROM locale `build/ct_gba_realgame.gba`, 17 427 192 octets sur 32 Mio, SHA-256 `19234340dd20b00743c9f2a04e23ea10fa8acd4d8049f9c2aae0f68396b72ce6`. En-tête B2=96 et BD=F0. EWRAM 0x0203C524 (15 068 octets libres), IWRAM 0x0300615C (7 588 octets avant le haut de pile). L'édition de liens utilise aussi `--wrap=BattleGiveBackPoints` sous PowerShell, sans exécution Windows ici.
+
+**Soins en combat.** Dans la salle de Yakra, le même Tonique faisait passer Lucca de 63 à 64 PV en combat, contre un gain de 50 dans le sac. Pour les objets qui rendent une quantité fixe de PV, la couche GBA applique le produit des champs strength et amount sans le diviser par 50. La résolution des cibles, les animations, le plafond de PV et les autres types de soins restent au moteur. Gain constaté de 63 à 113 PV. Premier succès sur la version intermédiaire 8bdff034, 20/28/65 PV, 6 Toniques restants.
+
+**Disparition du boss.** Le chargement de l'effet écrasait les 256 glyphes du panneau dans le bloc graphique 2. La tuile vide 255 commençait par 33 33 22 22 (capture locale zv0.png). La GBA réserve ces emplacements à la police et écarte les écritures de la carte d'effets que le portage ne dessine pas. L'effet plein écran SNES reste à porter.
+
+**Vérifications intermédiaires.** Linux 8bdff034 puis d45f5d36, 17 426 968 octets chacun, même en-tête et mêmes bornes mémoire que ci-dessus. realgame, roundtrip, integrity et Leene --canyon réussis sur les deux versions. Sur d45f5d36, la police est intacte, mais le panneau devient partiellement transparent pendant son effacement (zhflash.png). Le rendu conserve désormais les six lignes et le séparateur pendant la mise à jour. Après la victoire, le moteur conserve l'objet de grande taille, même quand le combat le déclare invisible. Le rendu GBA ignore ce sprite uniquement au retour victorieux en 0xC6 si le premier ennemi est Yakra (0x90) et que son indicateur seen est faux.
+
+**Reproduction locale.** Depuis native/gba avec le core mGBA et le couple ROM/ELF correspondant, lancer `python3 tools/test_yakra.py build/savyakra.sav`. Il faut la sauvegarde locale décrite ci-dessous. Le test démarre à froid, sélectionne CONTINUER et utilise la manette jusqu'au retour en exploration. Les lectures des PV guident le choix entre Attaque et Tonique. Les contrôles portent sur les 920 PV initiaux du boss, un soin de 50 PV, la tuile vide du panneau pendant sa disparition, la survie du groupe, le retour en 0xC6 et les 600 G. Les captures et les sauvegardes restent hors Git. Aucun combat forcé. Le parcours depuis Nouvelle partie a utilisé plusieurs builds successifs avec des sauvegardes du jeu entre versions. Aucune validation MiSTer de ce boss.
+
+**Résultat final sous mGBA.** Parcours du test avec enregistrement supplémentaire de points de contrôle locaux en lecture seule. Yakra 920 → 0 PV, groupe 117/96/110 PV, 14 → 3 Toniques, 3 825 → 4 425 G. Captures dans `build/tests/` (yakra_defeat.png, ziflash.png, yakra_end.png). Panneau lisible et salle sans sprite résiduel. Suite aux touches vers le sud, dialogue avec Leene (zi1.png), vrai chancelier et retour au château 0x78 (zi2.png). Après le départ de Frog, sauvegarde devant Guardia sur World 1, story[0] = 28. Reprise à froid vérifiée, `build/savafteryakra.sav` (CTS2, CRC 5EB0F6F8, zi6.png). Prochaine étape possible, retourner dans la chambre de la reine pour retrouver Marle.
+
+**Régressions finales.** Succès de test_realgame.py, test_sram_roundtrip.py, test_sram_integrity.py, test_leene_progress.py --canyon (61 PV et retour Field) et git diff --check. Pas de nouvelle comparaison pixel du titre ni de test audio pour ces changements.
+
+### Manoria et fenêtres de combat
+
+Depuis 33ebfc3, progression aux touches sous mGBA, sans modification de RAM. Interrupteurs, cinq adversaires, orgue, abri et sauvegarde 0x83 (CRC 6734A3A4). Passage nord vers 0x84, victoire sur deux Naga-ettes et deux Hench, dernier abri puis sauvegarde locale build/savyakra.sav (CTS2, CRC 478B7430, 3 825 G, 14 Toniques, 135/127/140 PV). Après CONTINUER, droite 390 images et haut 2 100 mènent à Leene en 0xC6. Un détour vers le bas relance les gardes.
+
+Sur ce détour (bas 76, droite 410, haut 1 940), la colonne 9 de la ligne 1 de SBB22 contenait encore E0BE, le « e » de Naga-ette. Extension du masque de fin de nom aux colonnes 7 à 11, selon KIND_NAME_LETTERS. Vérification visuelle yak1.png puis zxguard.png, E0FF sur les cinq cases et seconde commande visible en colonne 14. Linux 17 426 884 octets, SHA-256 41020fa9c8ec1e0a082c616497703be51e20515d6d7d165ebc71188317b4d596, B2=96, BD=F0, EWRAM 0203C524, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip et Leene --canyon réussis. Aucun diagnostic forcé.
+
+### Nouvelle partie et prix de Truce
+
+Le démarrage direct à Place 1 omettait les 400 G, le multiplicateur 0x0100 de STORY_SHOP_PRICES et le masque 0x80 de STORY_MEMBERS_WHO_STAY du script 0x17. Les deux chemins de nouvelle partie partagent maintenant ces initialisations. Les anciennes sauvegardes restent inchangées.
+
+Compilation Linux de 17 426 164 octets (SHA-256 c2dd0284c905b70f26776b1cde9a80b0e62f8a5ad1a061a55982425e1f168d56), B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip CTS2 (CRC 2EA419A5) et Leene --canyon réussis avec vérification des valeurs avant/après sauvegarde. Aucun diagnostic forcé. Depuis Nouvelle partie, victoire en 0x71 à 61 PV, pont 0x70 et boutique 0x76 avec 460 G et Tonic à 10 G contre 60 G et 1 G avant correction. Captures locales y17.png et z15.png. La quantité choisie reste hors cadre sur ce build.
+
+### Quantité et total dans la boutique de Truce
+
+Le sélecteur d'achat et de vente conserve les lignes 55 et 58 du moteur amont et les reporte au-dessus de la liste GBA. Le fond de dialogue n'occulte plus la somme. Linux, 17 426 388 octets, SHA-256 181ae15cfa70d8f217dc69c8ba965b075f64730af947264d5e81de32baa4c838, B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Régressions realgame, SRAM integrity, roundtrip et Leene --canyon réussies. Pas de diagnostic forcé. Reprise naturelle de la SRAM obtenue sur 9729c9b en World 600 AD. Capture k2.png à 11 Toniques pour 110 G, puis 21 achetés pour 210 G, capture k3.png pour 1 Shelter à 150 G. Solde 460 → 250 → 100 G et entrée en forêt 0x77. Vente non vérifiée.
+
+### Soins depuis le sac et retour de Guardia
+
+Compilation Linux de 17 426 692 octets, SHA-256 a79d33ea4a059632141bec691fbd543345bd5a702acaf29599d50f897d889687, B2=96, BD=F0, EWRAM 0203C51C, IWRAM 03006154. Tests realgame, SRAM integrity, roundtrip et Leene --canyon réussis. À la fontaine, le test n'effectue le détour que si la première tentative de dialogue n'a pas abouti. Aucun diagnostic forcé.
+
+La liste des objets place le curseur sur la ligne sélectionnée et le choix d'une cible affiche la page des membres à partir de la ligne 31. Le bandeau d'aide est masqué pour éviter sa superposition au titre. Captures avant k35.png et k36.png, après j1.png et j2.png. Parcours aux touches avec reprise de la sauvegarde de la sortie nord de la forêt. Château 0x78, tour 0x1D4, chambre 0x7A, disparition de Marle, arrivée de Lucca et retour dans la forêt, sauvegarde CTS2 « The Queen is Gone » sur la carte du monde puis entrée en 0x81.
+
+### Personnages des menus et sauvegarde dans Manoria
+
+Sur 7e5662c, les quatre Naga-ettes sont vaincues à 3 et 13 PV. Recrutement de Frog, soins à 83/75/128 PV, orgue et porte. Correction du constat antérieur sur la porte de 0x81. À distance, elle est fermée et ses tuiles natives sont 498/502/506. À l'approche elles passent à 499/503/507, avec ouverture visible (jdoor.png). La salle fait 64×64 métatuiles et son rendu est déjà actualisé. L'essai de modification des petites cartes a été retiré. Victoire dans la nef à 87/70/114 PV après trois Toniques, puis sauvegarde naturelle au point lumineux de 0x83, à gauche de l'escalier. SRAM locale sav3.sav, CRC 51CFD994.
+
+Nouvelle compilation Linux de 17 426 884 octets, SHA-256 0539d0f4223571f0890012f6cfccd9ef937b6897d435d4fdb484d97a7c290334, B2=96, BD=F0, EWRAM 0203C524 (15 068 libres), IWRAM 03006154 (7 596 avant le haut de pile). Le moteur écrit les tuiles des personnages de menu une à une. La GBA publie chacune à l'écriture suivante, puis la dernière à tiles_changed. Les 512 tuiles communes sont préservées. Les emplacements des héros acceptent huit parties de 16×16, les deux autres en acceptent 24. Les palettes supplémentaires accompagnent les figures. Pas de diagnostic forcé. Reprise à froid en 0x83, images c01.png avant et b02.png après. L'utilisation de deux Toniques a restauré Crono de 59 à 109 et Lucca de 70 à 101 (b03.png), stock de 15 à 13. Les sept héros n'ont pas tous été observés.
+
+Régressions realgame, SRAM integrity, roundtrip et Leene --canyon réussies. Le parcours des escaliers maintient Haut au plus 60 images de plus si nécessaire et conserve le seuil y < 300.
+
+### Tunnel du téléporteur et arrivée en 600 AD, 30 décembre 2026
+
+**Compilation Linux.** ROM de jeu de 17 426 132 octets, SHA-256 `08481d44425616a504b5b7effce10c9da58472af33bfc6ea4808a4161079ba62`, B2=96 et BD=F0. EWRAM jusqu'à 0x0203C51C (15 076 octets libres), IWRAM jusqu'à 0x03006154 (7 596 octets avant le haut de pile). L'édition de liens utilise les deux fonctions de dessin de `src/gba_tunnel.c` avant l'archive Field. Le scénario, la course et les fenêtres restent dans le moteur C de Jeff Strutb. Les données de dialogue et les deux tables HBlank se partagent les mêmes 8 Kio. BG0 porte les rayons, BG2 affine les vagues et WIN0 l'iris. Le rendu adapte le cadrage et le mélange des couleurs à la GBA. Aucune équivalence pixel à pixel du tunnel avec la SNES n'a été mesurée.
+
+**Régressions sur cette ROM.** `test_realgame.py`, `test_sram_integrity.py`, `test_sram_roundtrip.py` (CTS2, 1 824 octets, CRC DD9A7EB9, redémarrage à froid et rejet d'un bit altéré) et `test_title_intro.py --pixels` réussis. Dérive maximale nulle et 1 288 images RGB5 identiques de 813 à 2100. Écarts avant rotation terminée de 2 626, 179, 405 et 184 pixels aux images 180, 300, 540 et 780.
+
+**Parcours naturel sur cette ROM.** `python3 tools/test_leene_progress.py --canyon` part de Nouvelle partie dans mGBA, sans recharger d'état. Exécution complète en 77 s sur ce poste. Pour ce parcours, Python convertit uniquement la dernière image de chaque appel à run et ignore les statistiques audio. mGBA exécute toutes les images. Le téléporteur déclenche `show_flight`. Le test échantillonne l'ouverture de l'iris, l'animation plein écran, l'arrivée en 0x71 et les priorités OAM des 20 parties de Crono et du portail. Les priorités natives encore nulles sont compensées pendant la perte de contrôle en 0x71 pour le meneur et les deux moitiés du portail en (136,95). Le combat montre « Att. » propre, 70 → 65 → 61 PV, victoire et retour à Field. Voir `build/tests/canyon_{iris,tunnel,landing,commands,return}.png`.
+
+**MiSTer.** Diagnostic forcé `FieldTunnel(TUNNEL_LONG)` sans écran titre, SHA-256 `f3cb45409a1ff0cde3d6012bd48a1973a2aeab9e0c8e17d58b84db786f297544`. Capture de l'étoile et des vagues `mister_flight.png`. Retour à la ROM de jeu dans `/tmp/ctgba_08481d44.gba`, SHA-256 vérifié, pendule visible dans `mister_08481d44.png`. Le parcours naturel a été joué dans mGBA uniquement.
+
+**Diagnostics de scènes dans mGBA.** En appelant directement SceneRun au démarrage, SceneTitle montre une chaîne dupliquée et un logo tronqué dans `forced_TITLE_15.png` et `forced_TITLE_65.png`. Le titre réellement lancé utilise `gba_run_title_screen`. SCENE_WARP lancé à vide reste noir. En conservant l'image de Place 1 après 139 appels de flow_run, SCENE_WARP | SCENE_KEEPS_PICTURE déforme le décor, avec interruption HBlank active puis désactivée (`forced_PLACE_50.png`, `forced_PLACE_75.png`). Ce test ne prouve pas une transition naturelle à bord de l'Epoch.
+
+**Progression naturelle sur c470c10 Linux (17 425 436 octets).** Reprise des checkpoints de `build/base` par les touches seules. Après le retour du château, nuit à l'auberge de Truce, victoire sur les quatre Naga-ettes de Manoria (0x81), recrutement de Frog, orgue et passage à droite en (200, 151). La porte reste visuellement fermée après l'orgue mais la sortie fonctionne. En 0x82, combats dans le couloir sud, coffres Revive et Tonic puis passage par l'escalier ouest jusqu'à la nef. Captures locales `nuns2.png`, `door.png`, `door1.png`, `chest.png`, `chest2.png`, `mid3.png`. Ces états dépendent de la ROM et de l'ELF de `build/base`. Le checkpoint local `mid2.state` précède la rencontre de la nef (641,536). L'équipe arrive à 1, 1 et 97 PV au début du combat. Défaite contre les Gnashers et Diablos en (641,383), puis retour à Place 1. Yakra reste à atteindre. Le menu de cette ancienne version entre encore directement dans Équipement. Pour poursuivre, privilégier une partie jouée sur la version corrigée et prévoir des soins avant la nef.
+
+### Contrôle précédent Linux et MiSTer, 30 décembre 2026
+
+**Compilation.** Depuis `native/gba`, le poste de test dispose de `source build/linux-env.sh` (local, ignoré) puis `bash tools/build_linux.sh`. Le script de construction versionné accepte aussi une installation devkitPro. Le poste utilise GCC ARM 13.3.Rel1 avec les sources devkitPro listées plus bas, une définition de 4 octets pour fake_heap_end dans crt0, sync-none.specs vide et `GBA_LDFLAGS="-specs=nosys.specs -Wl,--defsym=end=__eheap_start"`. Des avertissements newlib concernent les appels système indisponibles. L'identité binaire avec Windows n'est pas établie.
+
+ROM finale **17 425 916 octets**, SHA-256 `d2fe424b5434907829e45d2f89e33bc9bcb40aa9df166931114dedd1913d419b`, B2=96, BD=F0. EWRAM 0x0203C51C (15 076 libres), IWRAM 0x0300659C (6 500 avant la pile). La ligne basse des messages de combat commençait à 64 + 48 = 112 et écrasait notamment les tuiles 115 à 124 des chiffres. Les deux lignes utilisent maintenant les emplacements 257 à 288 et 305 à 336 du CBB2 en combat. Aucun ajout de RAM statique.
+
+**Régressions.** Tests réussis pour le jeu, la SRAM isolée 8/8 et le parcours CTS2 (1 824 octets, CRC 99E756EC, reprise à froid et rejet de la corruption), l'intro avec `--pixels` (1 288 images RGB5 identiques), Leene avec `--north-gate` et `--canyon`. Le dernier test va désormais jusqu'au retour Field après victoire. Au premier combat, 70 → 65 → 61 HP, 8 MP, chiffres inchangés en VRAM aux relevés espacés de 125 images. Les captures `canyon_target.png`, `canyon_hp_65.png` et `canyon_hp_61.png` montrent le panneau. Une capture intermédiaire `canyon_commands.png` ne montre qu'une partie du panneau pendant son rafraîchissement. La stabilité à chaque ligne de balayage reste à contrôler.
+
+**Matériel et benchmark.** Cœur MiSTer GBA_20260530, benchmark affine original visible en 240×160, puis démarrage de la ROM finale depuis /tmp, SHA-256 vérifié sur l'appareil. Captures locales `build/tests/mister_affine.png`, `20261230_154954-ctgba_d2fe424b.png` (démarrage), `20261230_155002-ctgba_d2fe424b.png` (pendule) et `mister_intro.png` (logo). Aucun parcours aux touches ni test audio validé sur FPGA.
+
+**Progression naturelle dans mGBA.** Version finale validée de New Game à la victoire en 0x71. Sur le build Linux initial de c470c10 (17 425 436 octets), parcours plus long uniquement aux touches avec reprise de checkpoints locaux, sans changement de mémoire. Truce Canyon 0x71 → 0x70 → World numéro 1 (0x1F1) → Truce 0x76 → forêt 0x77 → château 0x78 → tour 0x1D4 → chambre 0x7A → disparition de Marle → retour avec Lucca par la forêt → cathédrale 0x81 → combat Naga-ette. Captures `world6.png`, `v2.png`, `castle3.png`, `q12.png`, `hall.png`, `church.png`, `naga.png`. Dernier relevé `naga4.state` avec Crono à 0 HP, Lucca à 52 HP. Repartir du checkpoint `bh.state` après la forêt pour soigner l'équipe avant Manoria. Les états de cette série nécessitent `build/base/ct_gba_realgame.{gba,elf}`. Yakra reste à atteindre.
+
+**Ouvert.** Priorité temporaire à l'arrivée, rendu du tunnel (noir), vérification naturelle de SceneTitle et SCENE_WARP, rotation avant 813. Le trajet observé appelle show_flight. Il ne valide pas SCENE_WARP.
 
 ## État vérifié (`ct_gba_realgame.gba` & `ct_gba_nativecore.gba`)
 * **ROM unifiée moteur réel (`build/ct_gba_realgame.gba`)** :

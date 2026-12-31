@@ -21,6 +21,7 @@
 #undef OBJECT_LEADER
 #include "data/btlgfx_windows_tables.h"
 #include "gba_platform.h"
+#include "gba_tunnel.h"
 #include <string.h>
 #include <tonc.h>
 
@@ -119,7 +120,13 @@ static bool is_pic_mode_active(void)
 #define CT_TEXT_FIRST  0x100u
 #define CT_TEXT_COUNT  256u
 #define CT_TEXT_VRAM   64u
-static Tile s_over_letters[CT_TEXT_COUNT];
+static union {
+    Tile text[CT_TEXT_COUNT];
+    TunnelScratch flight;
+} s_over_letters;
+_Static_assert(sizeof(TunnelScratch) <= sizeof s_over_letters.text, "tunnel exceeds text workspace");
+
+TunnelScratch *gba_tunnel_scratch(void) { return &s_over_letters.flight; }
 
 static inline u16 gba_cell_se(const Cell *c, u16 first_tile)
 {
@@ -161,6 +168,15 @@ static void write_text_tile_vram_4bpp(u32 cbb, u32 t, const Tile *tile)
     }
 }
 
+/* Only the Equipment preview needs room for a right-hand text column.
+ * Rotate the first 24 BG1 cells so the 16-cell box starts at column 0.
+ * Move its six icons and both arrows by the same amount in OAM. */
+extern u8 menu_screen, menu_step, main_choice;
+static inline bool equipment_preview(void)
+{
+    return picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 0u && main_choice == 0u;
+}
+
 static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 first_tile)
 {
     if (sbb_base == 22u) {
@@ -190,6 +206,9 @@ static void write_cell_vram(u32 sbb_base, u32 x, u32 y, const Cell *cell, u16 fi
     } else if (x >= 64u || y >= 64u) {
         return;
     }
+    if (sbb_base == 24u && y >= 12u && y < 18u && x < 24u && equipment_preview()) {
+        x = x < 8u ? x + 16u : x - 8u;
+    }
     u32 sb = sbb_base + (y >> 5) * 2u + (x >> 5);
     se_mem[sb][(y & 31u) * 32u + (x & 31u)] = gba_cell_se(cell, first_tile);
 }
@@ -218,17 +237,46 @@ static u32 tilemap_sbb(const TileMap *map)
     return 0u;
 }
 
+/* MenuFigureTilesSend builds one tile at a time through tile_at, then
+ * calls tiles_changed. Keep the 512 common OBJ tiles intact. Each hero
+ * needs at most eight 16x16 parts, the two extra slots can use 24. */
+static u16 pending_menu_tile;
+
+static unsigned menu_obj_index(unsigned logical)
+{
+    unsigned slot = (logical - 512u) / 256u;
+    unsigned offset = logical & 255u;
+    if (slot < 7u && offset < 32u) { return 512u + slot * 32u + offset; }
+    if (slot >= 7u && slot < 9u && offset < 96u) {
+        return 736u + (slot - 7u) * 96u + offset;
+    }
+    return 1024u;
+}
+
+static void flush_menu_tile(void)
+{
+    if (pending_menu_tile) {
+        write_tile_vram_4bpp(4u, pending_menu_tile, &s_scratch_tile[3]);
+        pending_menu_tile = 0;
+    }
+}
+
 Tile *tile_at(TileSet *set, u32 tile)
 {
+    if (set == &menu_sprite_tiles && tile >= 512u) {
+        flush_menu_tile();
+        pending_menu_tile = (u16)menu_obj_index(tile);
+        return &s_scratch_tile[3];
+    }
     if (set == &menu_front_tiles) {
         u32 mapped = 0u;
         if (menu_front_remap_tile(tile, &mapped)) {
-            return &s_over_letters[(mapped - 257u) + 142u];
+            return &s_over_letters.text[(mapped - 257u) + 142u];
         }
     }
     if (set != NULL && set->colours == 4u &&
         tile >= CT_TEXT_FIRST && tile < (CT_TEXT_FIRST + CT_TEXT_COUNT)) {
-        return &s_over_letters[tile - CT_TEXT_FIRST];
+        return &s_over_letters.text[tile - CT_TEXT_FIRST];
     }
     (void)set;
     (void)tile;
@@ -236,9 +284,24 @@ Tile *tile_at(TileSet *set, u32 tile)
     return &s_scratch_tile[0];
 }
 
+/* The two battle message rows start at offsets 0 and 48. The normal
+ * text base (64) would put row two on the HUD digits at 0x73..0x7C.
+ * Reserve 257..336 in CBB2, after the font and transparent tile 256,
+ * before divider 371 and the map at 384. */
+static inline u32 text_vram_index(const TileSet *set, u32 idx)
+{
+    if (picture.sprite_tiles == &battle_sprite_tiles &&
+        (set == &field_over_tiles || set == &effect_layer_tiles) &&
+        idx < MESSAGE_LOWER - MESSAGE_UPPER + MESSAGE_COLUMNS) {
+        return 257u + idx;
+    }
+    return CT_TEXT_VRAM + idx;
+}
+
 void tiles_changed(TileSet *set, u32 first, u32 count)
 {
     if (set == NULL || count == 0u) { return; }
+    if (set == &menu_sprite_tiles) { flush_menu_tile(); }
     if (set == &battle_sprite_tiles && first >= FIGURE_TILES) {
         u32 slot = (first - FIGURE_TILES) / FIGURE_ROOM;
         if (slot < FIGHTERS * FIGURE_ROOMS) {
@@ -252,7 +315,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 mapped = 0u;
             if (menu_front_remap_tile(t, &mapped)) {
-                write_tile_vram_4bpp(2u, mapped, &s_over_letters[(mapped - 257u) + 142u]);
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters.text[(mapped - 257u) + 142u]);
             }
         }
         set->version++;
@@ -265,7 +328,7 @@ void tiles_changed(TileSet *set, u32 first, u32 count)
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
             if (set == &menu_front_tiles && (CT_TEXT_VRAM + idx) >= 256u) { continue; }
-            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
         }
     }
     set->version++;
@@ -303,6 +366,10 @@ void tiles_write(TileSet *set, u32 first, const Tile *tiles, u32 count)
          * tile index 384 (0x180), so never write at or past 384 into it. */
         for (u32 i = 0; i < count; i++) {
             u32 t = first + i;
+            /* Battle BG2 displays the command map, never the native effect
+             * map. Its 256 effect tiles would replace the entire HUD font
+             * in CBB2 during boss dissolves. Font uploads are handled above. */
+            if (set == &effect_layer_tiles && t < 256u) { continue; }
             if (t < 384u) {
                 write_tile_vram_4bpp(2u, t, &tiles[i]);
             } else if (set == &menu_front_tiles) {
@@ -352,8 +419,8 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
             u32 mapped = 0u;
             if (menu_front_remap_tile(t, &mapped)) {
                 u32 idx = (mapped - 257u) + 142u;
-                memset(&s_over_letters[idx], 0, sizeof(Tile));
-                write_tile_vram_4bpp(2u, mapped, &s_over_letters[idx]);
+                memset(&s_over_letters.text[idx], 0, sizeof(Tile));
+                write_tile_vram_4bpp(2u, mapped, &s_over_letters.text[idx]);
             }
         }
         set->version++;
@@ -365,8 +432,8 @@ void tiles_clear(TileSet *set, u32 first, u32 count)
         u32 hi = (end < (CT_TEXT_FIRST + CT_TEXT_COUNT)) ? end : (CT_TEXT_FIRST + CT_TEXT_COUNT);
         for (u32 t = lo; t < hi; t++) {
             u32 idx = t - CT_TEXT_FIRST;
-            memset(&s_over_letters[idx], 0, sizeof(Tile));
-            write_text_tile_vram_4bpp(2u, CT_TEXT_VRAM + idx, &s_over_letters[idx]);
+            memset(&s_over_letters.text[idx], 0, sizeof(Tile));
+            write_text_tile_vram_4bpp(2u, text_vram_index(set, idx), &s_over_letters.text[idx]);
         }
         set->version++;
         return;
@@ -526,6 +593,19 @@ static bool upload_battle_sprite(u16 logical, u16 physical, unsigned pixels)
     return true;
 }
 
+extern u8 menu_lines_on, bag_cursor;
+
+static bool item_targets(void)
+{
+    /* LINE_WINDOW from menu/item_use.c while choosing a party member. */
+    return menu_step == 3u && (menu_lines_on & 4u);
+}
+
+static int bag_scroll_pixels(void)
+{
+    return menu_step >= 2u && bag_cursor > 7u ? (bag_cursor - 7) * 16 : 0;
+}
+
 static void flush_sprites_oam(void)
 {
     u32 oam_slot = 0;
@@ -533,6 +613,17 @@ static void flush_sprites_oam(void)
     bool snes_2d_sprites = is_pic_mode_active();
     for (u32 i = 0; i < SPRITES && oam_slot < 128u; i++) {
         Sprite adjusted = picture.sprites[i];
+        if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
+            if (item_targets()) {
+                adjusted.x -= adjusted.tile >= 512u ? 80 : 120;
+                adjusted.y -= adjusted.tile >= 512u ? 72 : 88;
+            } else if (adjusted.y >= 80) {
+                adjusted.y -= 48 + bag_scroll_pixels();
+            }
+        }
+        if (i < 8u && equipment_preview()) {
+            adjusted.x -= 64;
+        }
         if (picture.sprite_tiles == &scene_sprite_tiles &&
             picture.layer[LAYER_1].tiles == &scene_fine_tiles) {
             adjusted.x -= (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2;
@@ -552,6 +643,16 @@ static void flush_sprites_oam(void)
         u16 pb = (u16)(sp->palette & 15u);
         unsigned px = sp->large ? picture.sprite_large : picture.sprite_small;
         u16 obj_tile = sp->tile;
+        if (picture.sprite_tiles == &menu_sprite_tiles && obj_tile >= 512u) {
+            obj_tile = (u16)menu_obj_index(obj_tile);
+            if (obj_tile >= 1024u) { continue; }
+            if (sp->palette == 16u) {
+                pb = 7u;
+                for (unsigned c = 0; c < 16; ++c) {
+                    pal_obj_mem[7 * 16 + c] = picture.more_colours[8 * 16 + c];
+                }
+            }
+        }
         bool packed = false;
         if (picture.sprite_tiles == &battle_sprite_tiles &&
             (obj_tile < BATTLE_COMMON_TILES || obj_tile >= FIGURE_TILES) &&
@@ -702,8 +803,26 @@ void picture_send(void)
      * BG0 cols 22..29 rows 0..11 and hides it with an HDMA window mask until
      * menu_question_open is true. Clear that rect here while closed. */
     if (picture.sprite_tiles == &menu_sprite_tiles) {
-        extern u8 menu_screen;
         extern bool menu_question_open;
+        for (unsigned i = 0; i < 128; ++i) { pal_obj_mem[128 + i] = picture.more_colours[i]; }
+        if (menu_screen == 2u) {
+            /* The native help window and header use the same scanlines
+             * with different scroll values. Keep the header unobstructed. */
+            for (unsigned i = 2 * 32; i < 4 * 32; ++i) { se_mem[22][i] = 0xF000u; }
+        }
+        if (menu_screen == 12u) {
+            /* ShopCountOpen uses per-column scroll to show rows 55 and
+             * 58. Present the item, quantity and sum above the list on GBA.
+             * The old dialogue text on BG2 otherwise leaks into this area. */
+            bool counting = menu_step == 4u || menu_step == 5u;
+            for (unsigned x = 0; x < 30; ++x) {
+                se_mem[22][2 * 32 + x] = se_mem[22][3 * 32 + x] = 0xF000u;
+                if (x >= 14) {
+                    se_mem[28][32 + x] = counting ? se_mem[30][23 * 32 + x] : 0xFFu;
+                    se_mem[28][3 * 32 + x] = counting ? se_mem[30][26 * 32 + x] : 0xFFu;
+                }
+            }
+        }
         if (menu_screen == 6u && !menu_question_open) {
             for (u32 r = 0u; r < 12u; r++) {
                 for (u32 c = 22u; c < 30u; c++) {
@@ -754,12 +873,22 @@ void picture_send(void)
              * when gauges precede them). Remove that spacer to keep the
              * complete gauge and MP value inside the GBA's 30 columns. */
             bool panel = battle_menu.level == LEVEL_COMMANDS || battle_menu.put_aside;
+            /* The first command window replaces columns 0..6 of the
+             * enemy list, but English enemy names occupy columns 1..11.
+             * The second window owns the tail when it is open. */
+            bool hide_tail = battle_menu.level == LEVEL_COMMANDS && !battle_menu.put_aside &&
+                             battle_menu.window_open[0] && !battle_menu.window_open[1];
             u32 spacer = battle_menu.gauges == GAUGES_WITH_NAMES ? 19u : 18u;
-            for (u32 i = 0; i < 1024u; i++) { se_mem[22][i] = 256u; }
+            /* Keep the current panel and divider intact until overwritten.
+             * Clearing them during scanout leaves transparent horizontal gaps. */
+            u32 clear_start = top ? 0u : 7u * 32u;
+            for (u32 i = 0; i < 13u * 32u; i++) { se_mem[22][clear_start + i] = 256u; }
             for (u32 y = 0; y < 6u; y++) {
                 for (u32 x = 0; x < 30u; x++) {
                     u32 source = x + (panel && x >= spacer ? 1u : 0u);
-                    se_mem[22][(top + y) * 32u + x] = s_battle_window_text[y][source];
+                    se_mem[22][(top + y) * 32u + x] =
+                        hide_tail && (source >= 7u && source <= KIND_NAME_LETTERS)
+                        ? (u16)((14u << 12) | LETTER_BLANK) : s_battle_window_text[y][source];
                 }
             }
             for (u32 bank = 0; bank < 2u; bank++) {
@@ -810,6 +939,11 @@ void picture_send(void)
     if (is_pic_mode_active()) {
         gba_video_set_scroll(2, picture.layer[LAYER_3].scroll_x, picture.layer[LAYER_3].scroll_y);
         if (picture.sprite_tiles == &battle_sprite_tiles) { gba_video_set_scroll(2, 0, 0); }
+    }
+    if (picture.sprite_tiles == &menu_sprite_tiles && menu_screen == 2u) {
+        /* Use the lower page directly. All three five-row member records
+         * fit in the viewport without the original column shifts. */
+        gba_video_set_scroll(0, 0, (item_targets() ? 31 * 8 : bag_scroll_pixels()) - 1);
     }
     flush_sprites_oam();
 }

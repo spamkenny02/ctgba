@@ -17,7 +17,7 @@ $cflags = @(
 
 $objs = @(
     "build/real_main.o", "build/gba_state.o", "build/gba_video.o", "build/gba_input.o",
-    "build/gba_data.o", "build/gba_picture.o", "build/gba_core_bridge.o", "build/gba_native_stubs.o",
+    "build/gba_data.o", "build/gba_picture.o", "build/gba_tunnel.o", "build/gba_core_bridge.o", "build/gba_native_stubs.o",
     "build/gba_realgame_shims.o", "build/gba_field_rom.o", "build/gba_ui.o", "build/party_rom.o",
     "build/gba_title_screen.o", "build/gba_title_samples.o", "build/title_assets.o", "build/title_logo.o",
     "build/gba_data_pack.o", "build/gba_data_index.o", "build/gba_datapack_rom.o",
@@ -28,7 +28,7 @@ $objs = @(
     "build/world_obj/text_inserts.o", "build/world_obj/text_reader.o", "build/world_obj/text_start.o",
     "-Wl,--start-group",
     "build/libct_field.a", "build/libct_battle.a", "build/libct_btlgfx.a", "build/libct_menu.a", "build/libct_world.a", "build/libct_scene.a", "build/libct_data.a",
-    "-Wl,--end-group"
+    "-Wl,--end-group", "-Wl,--wrap=BattleGiveBackPoints"
 )
 
 Push-Location $root
@@ -37,7 +37,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $cc -mcpu=arm7tdmi -mthumb -c src/gba_title_samples.S -o build/gba_title_samples.o
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    foreach ($src in @("real_main", "gba_state", "gba_ui", "gba_data_pack", "gba_data_index", "gba_picture", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
+    foreach ($src in @("real_main", "gba_state", "gba_ui", "gba_data_pack", "gba_data_index", "gba_picture", "gba_tunnel", "gba_core_bridge", "gba_native_stubs", "gba_realgame_shims", "gba_title_screen", "gba_scene_compact", "gba_music", "gba_field_rom")) {
         & $cc @cflags -c "src/$src.c" -o "build/$src.o"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }

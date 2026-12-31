@@ -9,8 +9,14 @@ import struct
 import sys
 import zlib
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-DLL_PATH = os.path.normpath(os.path.join(HERE, '..', 'build', 'emu', 'mgba_libretro.dll'))
+from gba_tools import core
+DLL_PATH = str(core("mgba"))
 OUT_DIR = os.path.normpath(os.path.join(HERE, '..', 'build', 'tests'))
 
 # Libretro button IDs
@@ -80,6 +86,10 @@ class HeadlessGBA:
         self.fb_h = 160
         self.last_rgb = bytearray(240 * 160 * 3)
         self.keys = set()
+        # Long input replays can skip host conversions between observations.
+        # The core still runs every frame and delivers every sample.
+        self.sample_endpoints_only = False
+        self._skip_video = False
         self.audio_sq = 0.0
         self.audio_n = 0
         self.sys_dir = ctypes.create_string_buffer(OUT_DIR.encode('utf-8'))
@@ -107,9 +117,16 @@ class HeadlessGBA:
 
         @VIDEO_CB
         def video_cb(data, w, h, pitch):
-            if not data or w == 0 or h == 0:
+            if self._skip_video or not data or w == 0 or h == 0:
                 return
             self.fb_w, self.fb_h = w, h
+            # Pillow's raw decoder matches integer RGB565 expansion exactly.
+            if Image is not None and sys.byteorder == "little":
+                mode = "BGRX" if self.pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888 else "BGR;16"
+                frame = Image.frombytes("RGB", (w, h), ctypes.string_at(data, h * pitch),
+                                        "raw", mode, pitch, 1)
+                self.last_rgb = bytearray(frame.tobytes())
+                return
             buf = (ctypes.c_uint8 * (h * pitch)).from_address(data)
             rgb = bytearray(w * h * 3)
             if self.pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888:
@@ -135,11 +152,15 @@ class HeadlessGBA:
 
         @AUDIO_CB
         def audio_cb(left, right):
+            if self.sample_endpoints_only:
+                return
             self.audio_sq += left * left + right * right
             self.audio_n += 2
 
         @AUDIO_BATCH_CB
         def audio_batch_cb(ptr, frames):
+            if self.sample_endpoints_only:
+                return frames
             for i in range(frames * 2):
                 s = ptr[i]
                 self.audio_sq += s * s
@@ -180,7 +201,8 @@ class HeadlessGBA:
             raise RuntimeError('retro_load_game failed!')
 
     def run(self, frames):
-        for _ in range(frames):
+        for frame in range(frames):
+            self._skip_video = self.sample_endpoints_only and frame + 1 < frames
             self.lib.retro_run()
 
     def tap(self, btn, hold=4, wait=25):

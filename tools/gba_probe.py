@@ -14,7 +14,8 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 ELF = BASE / "build" / "ct_gba_realgame.elf"
 ROM = BASE / "build" / "ct_gba_realgame.gba"
-NM = Path(r"D:\devkitPro\devkitARM\bin\arm-none-eabi-nm.exe")
+from gba_tools import tool
+NM = tool("arm-none-eabi-nm")
 
 sys.path.insert(0, str(BASE / "tools"))
 import headless_test as ht
