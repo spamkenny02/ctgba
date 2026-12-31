@@ -106,6 +106,34 @@ static bool s_paused;
 static bool s_playing;
 static s32 s_tick_acc;
 
+typedef struct SavedSong {
+    MusicTrack tracks[SONG_TRACKS];
+    IntFade tempo, echo_volume, echo_feedback;
+    s32 tick_acc;
+    u8 id, level, mark, volume, tempo_acc;
+    bool echo_active;
+} SavedSong;
+static EWRAM_BSS SavedSong s_saved_song;
+static bool s_saved_song_valid;
+
+void gba_music_keep_song(void)
+{
+    s_saved_song_valid = false;
+    if (!s_playing || s_paused) { return; }
+    memcpy(s_saved_song.tracks, s_tracks, sizeof(s_tracks));
+    s_saved_song.tempo = s_tempo;
+    s_saved_song.echo_volume = s_echo_volume;
+    s_saved_song.echo_feedback = s_echo_feedback;
+    s_saved_song.tick_acc = s_tick_acc;
+    s_saved_song.id = s_song_id;
+    s_saved_song.level = s_song_level;
+    s_saved_song.mark = s_song_mark;
+    s_saved_song.volume = s_song_vol;
+    s_saved_song.tempo_acc = s_tempo_acc;
+    s_saved_song.echo_active = s_echo_active;
+    s_saved_song_valid = true;
+}
+
 /* Dedicated integer 9th SFX channel mixed inside IWRAM (zero extra DMA overhead). */
 typedef struct GbaSfx {
     u32 phase_q16;
@@ -724,6 +752,7 @@ void gba_music_init(void)
     s_tick_acc = 0;
     s_paused = false;
     s_playing = false;
+    s_saved_song_valid = false;
     fade_set(&s_tempo, 94);
 
     REG_SNDSTAT  = SSTAT_ENABLE;
@@ -750,6 +779,22 @@ void gba_music_play_part(u8 song_id, bool second_part)
     memset(s_echo_line, 0, s_echo_length * sizeof(*s_echo_line));
     fade_set(&s_echo_volume, 0);
     fade_set(&s_echo_feedback, 0);
+    if (s_saved_song_valid && s_saved_song.id == song_id) {
+        s_saved_song_valid = false;
+        memcpy(s_tracks, s_saved_song.tracks, sizeof(s_tracks));
+        s_song_level = s_saved_song.level;
+        s_song_mark = s_saved_song.mark;
+        s_song_vol = s_saved_song.volume;
+        s_tempo = s_saved_song.tempo;
+        s_tempo_acc = s_saved_song.tempo_acc;
+        s_tick_acc = s_saved_song.tick_acc;
+        s_echo_volume = s_saved_song.echo_volume;
+        s_echo_feedback = s_saved_song.echo_feedback;
+        s_echo_active = s_saved_song.echo_active;
+        s_paused = false;
+        s_playing = true;
+        return;
+    }
     fade_set(&s_tempo, 94);
     s_tempo_acc = 0u;
     s_tick_acc  = 0u;

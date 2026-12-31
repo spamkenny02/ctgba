@@ -10,6 +10,7 @@
 
 extern void gba_music_play(u8 song_id);
 extern void gba_music_play_part(u8 song_id, bool second_part);
+extern void gba_music_keep_song(void);
 extern void gba_music_pause(bool pause);
 extern void gba_sfx_play(u8 sfx_id);
 
@@ -96,6 +97,13 @@ void SoundRequest(u8 command, u8 value_1, u8 value_2, u8 value_3)
     case SOUND_SONG_KEEP:
     case SOUND_SONG_SECOND_PART_KEEP:
         if (value_1 != SOUND_NO_SONG) {
+            if (s_song_playing && s_last_song == value_1 && s_last_song_second_part ==
+                (command == SOUND_SONG_SECOND_PART || command == SOUND_SONG_SECOND_PART_KEEP)) {
+                break;
+            }
+            if (command == SOUND_SONG_KEEP || command == SOUND_SONG_SECOND_PART_KEEP) {
+                gba_music_keep_song();
+            }
             s_last_song = value_1;
             s_last_song_second_part = command == SOUND_SONG_SECOND_PART ||
                                       command == SOUND_SONG_SECOND_PART_KEEP;
