@@ -94,7 +94,8 @@ u8 gba_music_song_mark(void) { return s_song_mark; }
 void gba_music_set_song_level(u8 level) { s_song_level = level; }
 static u8  s_song_vol = 200;
 static IntFade s_tempo;
-static IntFade s_echo_volume, s_echo_feedback;
+static IntFade s_echo_volume, s_echo_feedback, s_echo_filter[ECHO_TAPS];
+static s16 s_echo_history[4];
 /* One signed 16-bit delay line shared by both output channels. */
 enum { ECHO_MAX_SAMPLES = 4358 };
 static EWRAM_BSS s16 s_echo_line[ECHO_MAX_SAMPLES];
@@ -111,7 +112,7 @@ static s32 s_tick_acc;
 
 typedef struct SavedSong {
     MusicTrack tracks[SONG_TRACKS];
-    IntFade tempo, echo_volume, echo_feedback;
+    IntFade tempo, echo_volume, echo_feedback, echo_filter[ECHO_TAPS];
     s32 tick_acc;
     u8 id, level, mark, volume, tempo_acc;
     bool echo_active;
@@ -132,6 +133,7 @@ void gba_music_keep_song(void)
     s_saved_song.tempo = s_tempo;
     s_saved_song.echo_volume = s_echo_volume;
     s_saved_song.echo_feedback = s_echo_feedback;
+    memcpy(s_saved_song.echo_filter, s_echo_filter, sizeof(s_echo_filter));
     s_saved_song.tick_acc = s_tick_acc;
     s_saved_song.id = s_song_id;
     s_saved_song.level = s_song_level;
@@ -743,8 +745,20 @@ static void advance_track_events(MusicTrack *t)
         case EVENT_ECHO_VOLUME_FADE:
             fade_start(&s_echo_volume, (s8)e->value, e->ticks);
             break;
-        case EVENT_ECHO_FEEDBACK:
+        case EVENT_ECHO_FEEDBACK: {
+            s32 fraction = s_echo_feedback.level & 255;
             fade_start(&s_echo_feedback, (s8)e->value, e->ticks);
+            if (!e->ticks) { s_echo_feedback.level += fraction; }
+            break;
+        }
+        case EVENT_ECHO_FILTER:
+            if (e->value < ECHO_FILTERS) {
+                for (u32 tap = 0; tap < ECHO_TAPS; tap++) {
+                    IntFade *fade = &s_echo_filter[tap];
+                    fade_set(fade, fade_val(fade));
+                    fade_start(fade, sound_echo_filters[e->value][tap], e->ticks);
+                }
+            }
             break;
         case EVENT_LOOP_START:
         case EVENT_LOOP_END:
@@ -835,6 +849,8 @@ void gba_music_play_part(u8 song_id, bool second_part)
     memset(s_echo_line, 0, s_echo_length * sizeof(*s_echo_line));
     fade_set(&s_echo_volume, 0);
     fade_set(&s_echo_feedback, 0);
+    memset(s_echo_history, 0, sizeof(s_echo_history));
+    memset(s_echo_filter, 0, sizeof(s_echo_filter));
     if (s_saved_song_valid && s_saved_song.id == song_id) {
         s_saved_song_valid = false;
         memcpy(s_tracks, s_saved_song.tracks, sizeof(s_tracks));
@@ -846,6 +862,7 @@ void gba_music_play_part(u8 song_id, bool second_part)
         s_tick_acc = s_saved_song.tick_acc;
         s_echo_volume = s_saved_song.echo_volume;
         s_echo_feedback = s_saved_song.echo_feedback;
+        memcpy(s_echo_filter, s_saved_song.echo_filter, sizeof(s_echo_filter));
         s_echo_active = s_saved_song.echo_active;
         for (unsigned i = 0; i < SONG_TRACKS; i++) {
             MusicTrack *track = &s_tracks[i];
@@ -1034,14 +1051,29 @@ static void mix_echo(u32 count)
 {
     s32 volume = fade_val(&s_echo_volume), feedback = fade_val(&s_echo_feedback);
     unsigned pos = s_echo_pos, length = s_echo_length;
+    /* Map the eight 32 kHz taps onto the nearest 18 kHz sample delays. */
+    s32 tap0 = fade_val(&s_echo_filter[7]);
+    s32 tap1 = fade_val(&s_echo_filter[6]) + fade_val(&s_echo_filter[5]);
+    s32 tap2 = fade_val(&s_echo_filter[4]) + fade_val(&s_echo_filter[3]);
+    s32 tap3 = fade_val(&s_echo_filter[2]) + fade_val(&s_echo_filter[1]);
+    s32 tap4 = fade_val(&s_echo_filter[0]);
     for (u32 n = 0; n < count; n++) {
         s32 delayed = s_echo_line[pos];
-        s32 next = s_echo_send[n] + ((delayed * feedback) >> 7);
+        s32 filtered = (delayed * tap0 + s_echo_history[0] * tap1 +
+                        s_echo_history[1] * tap2 + s_echo_history[2] * tap3 +
+                        s_echo_history[3] * tap4) >> 7;
+        s_echo_history[3] = s_echo_history[2];
+        s_echo_history[2] = s_echo_history[1];
+        s_echo_history[1] = s_echo_history[0];
+        s_echo_history[0] = (s16)delayed;
+        if (filtered > 32767) { filtered = 32767; }
+        if (filtered < -32768) { filtered = -32768; }
+        s32 next = s_echo_send[n] + ((filtered * feedback) >> 7);
         if (next > 32767) { next = 32767; }
         if (next < -32768) { next = -32768; }
         s_echo_line[pos] = (s16)next;
         if (++pos == length) { pos = 0; }
-        s32 wet = (delayed * volume) >> 7;
+        s32 wet = (filtered * volume) >> 7;
         s_mix_l[n] += wet;
         s_mix_r[n] += wet;
     }
@@ -1087,6 +1119,7 @@ void gba_music_mix_frame(void)
                 fade_tick(&s_tempo);
                 fade_tick(&s_echo_volume);
                 fade_tick(&s_echo_feedback);
+                for (u32 tap = 0; tap < ECHO_TAPS; tap++) { fade_tick(&s_echo_filter[tap]); }
             }
         }
         /* Carry the fractional overshoot into the next tick. */

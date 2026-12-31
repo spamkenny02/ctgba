@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Les commandes de filtre et leurs fondus pilotent maintenant la sortie et la réinjection de la ligne de retard mono. Les huit coefficients 32 kHz sont regroupés sur cinq positions à la cadence GBA. KEEP conserve les fondus de filtre et repart avec une ligne de retard vide. Le build et les deux tests headless passent. Les quatre captures de régression ont été inspectées. ROM de 17 436 996 octets, en-tête 0x96/checksum 0xF0, 704 octets EWRAM et 4 240 octets de pile libres.
+
 La décroissance ADSR et le maintien suivent désormais des coefficients Q20 indexés par cadence. Le pas est proportionnel au niveau courant plus 1/16 du plein niveau. Le mixeur approche la courbe par segments linéaires de 32 échantillons au plus et traite les transitions échantillon par échantillon. Le build et les deux tests headless passent. Les quatre PNG ont été inspectés. ROM de 17 436 324 octets, en-tête 0x96/checksum 0xF0, 800 octets EWRAM et 4 680 octets de pile libres.
 
 Les attaques ADSR utilisent une table Q16 dérivée des cadences du synthétiseur de référence et adaptée à 18,157 kHz. La décroissance et le maintien restent linéaires. Build et régression mGBA passent. ROM de 17 436 188 octets, header 0x96/checksum 0xF0, 800 octets EWRAM et 4 720 octets de pile libres. Les quatre captures de régression ont été inspectées. Signal au titre à la frame 155 dans les deux émulateurs et 74 fenêtres consécutives avec signal. Le RMS médian GBA reste proche de 114 contre 515 sur SNES. La correction des attaques ne résout donc pas cet écart.
