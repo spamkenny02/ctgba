@@ -77,7 +77,7 @@ typedef struct MusicTrack {
     u32 span_q12;
     u32 pos_q12;
     u32 step_q12;
-    s32 env_q12;
+    s32 env_q16;
     u8  env_phase;      /* 0=off, 1=attack, 2=decay, 3=sustain, 4=release */
     u16 tuning;
     u8  atk, dcy, sl, sr;
@@ -424,7 +424,7 @@ static void key_on_track(MusicTrack *t)
 
     if (retrigger) {
         t->pos_q12 = 0u;
-        t->env_q12 = 0;
+        t->env_q16 = 0;
         t->env_phase = 1;
     }
     update_track_gains(t);
@@ -854,7 +854,7 @@ void gba_music_play_part(u8 song_id, bool second_part)
             if (track->ticks_left < 65535u) { track->ticks_left++; }
             if (track->pcm && track->env_phase > 0 && track->env_phase < 4) {
                 track->pos_q12 = 0;
-                track->env_q12 = 0;
+                track->env_q16 = 0;
                 track->env_phase = 1;
             } else {
                 track->env_phase = 0;
@@ -922,10 +922,16 @@ static inline s8 quantize_sample(s32 accumulator, s32 *error)
  * of scratch and fewer track-state loads than the sample/voice nested loop. */
 enum { MUSIC_CHUNK_SAMPLES = 32 };
 /* The reference releases full scale in 256 samples at 32 kHz (8 ms).
- * In Q12 at the GBA timer rate, round the decrement to 28 per sample. */
-enum { MUSIC_RELEASE_Q12 = 28 };
+ * In Q16 at the GBA timer rate, round the decrement to 451 per sample. */
+enum { MUSIC_ENV_FULL = 65536, MUSIC_RELEASE_Q16 = 451 };
 static s32 s_mix_l[MUSIC_CHUNK_SAMPLES], s_mix_r[MUSIC_CHUNK_SAMPLES];
 static s32 s_echo_send[MUSIC_CHUNK_SAMPLES];
+
+/* Q16 rise per 18,157 Hz sample for each SPC attack rate.
+ * The maximum setting rises by half scale per 32 kHz sample. */
+static const u16 music_attack_q16[16] = {
+    1, 1, 2, 4, 6, 9, 14, 23, 38, 56, 90, 150, 225, 361, 601, 57753
+};
 
 IWRAM_CODE __attribute__((target("arm"), noinline))
 static void mix_voice(MusicTrack *t, u32 count)
@@ -934,21 +940,21 @@ static void mix_voice(MusicTrack *t, u32 count)
     u32 pos = t->pos_q12, step = t->step_q12, length = t->len_q12, span = t->span_q12;
     u32 samples = t->len_samples, loop = t->loop_sample;
     const s16 *pcm = t->pcm;
-    s32 env = t->env_q12;
+    s32 env = t->env_q16;
     unsigned phase = t->env_phase;
     s32 gain_l = t->gain_l, gain_r = t->gain_r;
     bool echo_send = t->echo_send;
-    s32 attack = (t->atk + 1u) * 32u, decay = (t->dcy + 1u) * 3u;
-    s32 sustain = (t->sl + 1u) * 512u, release = t->sr;
+    s32 attack = music_attack_q16[t->atk & 15u], decay = (t->dcy + 1u) * 48u;
+    s32 sustain = (t->sl + 1u) * 8192u, release = t->sr * 16u;
     /* Skip per-sample state/bounds dispatch only when neither can change
      * anywhere in this chunk. The fallback handles every crossing. */
     s32 delta = 0;
     bool linear = false;
     switch (phase) {
-    case 1: delta = attack; linear = env + delta * (s32)count < 4096; break;
+    case 1: delta = attack; linear = env + delta * (s32)count < MUSIC_ENV_FULL; break;
     case 2: delta = -decay; linear = env + delta * (s32)count > sustain; break;
     case 3: delta = -release; linear = env + delta * (s32)count > 0; break;
-    case 4: delta = -MUSIC_RELEASE_Q12; linear = env + delta * (s32)count > 0; break;
+    case 4: delta = -MUSIC_RELEASE_Q16; linear = env + delta * (s32)count > 0; break;
     }
     if (linear && pos < length && length - pos > 4096 && step * count <= length - pos - 4096) {
         for (u32 n = 0; n < count; n++) {
@@ -957,7 +963,7 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 s0 = pcm[idx], s1 = pcm[idx + 1];
             s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
             pos += step;
-            s32 shaped = (sample * env) >> 12;
+            s32 shaped = (sample * (env >> 4)) >> 12;
             s32 left = (shaped * gain_l) >> 8;
             s32 right = (shaped * gain_r) >> 8;
             s_mix_l[n] += left;
@@ -969,7 +975,7 @@ static void mix_voice(MusicTrack *t, u32 count)
             switch (phase) {
             case 1:
                 env += attack;
-                if (env >= 4096) { env = 4096; phase = 2; }
+                if (env >= MUSIC_ENV_FULL) { env = MUSIC_ENV_FULL; phase = 2; }
                 break;
             case 2:
                 env -= decay;
@@ -982,7 +988,7 @@ static void mix_voice(MusicTrack *t, u32 count)
                 }
                 break;
             case 4:
-                env -= MUSIC_RELEASE_Q12;
+                env -= MUSIC_RELEASE_Q16;
                 if (env <= 0) { env = 0; phase = 0; }
                 break;
             default: phase = 0; break;
@@ -997,7 +1003,7 @@ static void mix_voice(MusicTrack *t, u32 count)
             s32 s0 = pcm[idx], s1 = pcm[next];
             s32 sample = s0 + (((s1 - s0) * (s32)(pos & 4095)) >> 12);
             pos += step;
-            s32 shaped = (sample * env) >> 12;
+            s32 shaped = (sample * (env >> 4)) >> 12;
             s32 left = (shaped * gain_l) >> 8;
             s32 right = (shaped * gain_r) >> 8;
             s_mix_l[n] += left;
@@ -1005,7 +1011,7 @@ static void mix_voice(MusicTrack *t, u32 count)
             if (echo_send) { s_echo_send[n] += (left + right) >> 1; }
         }
     }
-    t->pos_q12 = pos; t->env_q12 = env; t->env_phase = (u8)phase;
+    t->pos_q12 = pos; t->env_q16 = env; t->env_phase = (u8)phase;
 }
 
 IWRAM_CODE __attribute__((target("arm"), noinline))

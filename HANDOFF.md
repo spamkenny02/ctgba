@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Les attaques ADSR utilisent une table Q16 dérivée des cadences du synthétiseur de référence et adaptée à 18,157 kHz. La décroissance et le maintien restent linéaires. Build et régression mGBA passent. ROM de 17 436 188 octets, header 0x96/checksum 0xF0, 800 octets EWRAM et 4 720 octets de pile libres. Les quatre captures de régression ont été inspectées. Signal au titre à la frame 155 dans les deux émulateurs et 74 fenêtres consécutives avec signal. Le RMS médian GBA reste proche de 114 contre 515 sur SNES. La correction des attaques ne résout donc pas cet écart.
+
 Le rapport build/tests/title_audio.json inclut la crête PCM par fenêtre. Entre les frames 211 et 950, le RMS médian par fenêtre est de 115 sur GBA contre 515 sur SNES, et la crête maximale atteint 9 792 contre 14 319. Ces chiffres incluent le chemin audio de chaque émulateur. Les quatre PNG de régression du titre, du menu et du dialogue ont été inspectés.
 
 La transposition est appliquée au déclenchement de la note. Un glissando lancé sur une liaison utilise la note mémorisée, même si une commande a changé la transposition entre les deux événements. Un diagnostic forcé ARM7TDMI confirme ce cas. Le build et la régression mGBA passent. Le test du titre détecte le début du signal à la frame 155 dans les deux émulateurs et 74 fenêtres consécutives avec du signal. La fidélité du mixage reste à mesurer.
