@@ -1,6 +1,6 @@
 # Handoff — Chrono Trigger GBA (`native/gba`)
 
-[Guardian](#guardian-du-dôme-darris) · [2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
+[Robo](#robo-au-dôme-de-proto) · [Guardian](#guardian-du-dôme-darris) · [2300 AD](#fuite-de-guardia-et-arrivée-en-2300-ad) · [Performances du combat](#performances-du-dragon-tank) · [Dragon Tank](#évasion-et-dragon-tank) · [Procès de Crono](#procès-de-crono-et-prison-de-guardia) · [Bilan nocturne](#bilan-des-optimisations-nocturnes) · [Synchronisation du titre](#synchronisation-du-titre) · [Ouverture des menus](#ouverture-des-menus) · [Rendu direct](#mesures-du-rendu-direct) · [Défilement par bandes](#défilement-par-bandes) · [Sprites du terrain](#sprites-du-terrain-sur-gba) · [Lignes des dialogues](#lignes-des-dialogues) · [Tri des sprites](#tri-des-sprites-du-terrain) · [Caches du terrain](#caches-des-décors-et-des-sprites) · [Audio et fondus](#audio-et-fondus-sur-mister) · [Retour de Marle](#retour-de-marle-en-1000-ad)
 
 Ce dépôt (`https://github.com/spamkenny02/ctgba`) contient la couche de portage **Game Boy Advance (`ARM7TDMI`, 16,78 MHz, `240×160`, `32 MB` ROM, `256 KB` EWRAM, `32 KB` IWRAM)** du projet **`jeff-strutb/chronotrigger`** (`native/ct/`).
 
@@ -105,6 +105,38 @@ La [note d'architecture](ARCHITECTURE.md) explique le rôle des scripts et compa
 - Tests réussis sous Linux avec Python 3, mGBA et Snes9x libretro. `test_realgame.py`, `test_sram_integrity.py` (8/8), `test_sram_roundtrip.py` (CTS2, CRC 6FE62283, reprise World et rejet après corruption), `test_title_intro.py --pixels` (1 288 images RGB5 identiques), `test_leene_progress.py --north-gate` (y=296).
 - `python3 tools/test_leene_progress.py --canyon` continue la nouvelle partie uniquement avec les touches. Nommage, fontaine, Place 8, pod droit, pendentif, deux captures noires pendant `show_flight`, retour Field en 0x71 et combat naturel. Vérification du libellé et des deux cases `E0FF E0FF` dans `canyon_commands.png` et la VRAM. Timings calibrés sur cette compilation. Ces deux échantillons noirs ne garantissent pas chaque image du tunnel. Adapter ce contrôle quand le tunnel sera dessiné.
 - Benchmark original séparé `bench_affine_bg2.py`, table HBlank de 160 lignes en 14 516 cycles mesurés dans mGBA. Les mesures de cycles proviennent de mGBA.
+
+### Robo au dôme de Proto
+
+La ROM Linux `dbba1ad3f212a57de6ef96ccbd02bd41b7c54d73c71ebf27a440f3f3ba906c2e` occupe 17 425 200 octets. En-tête B2=96 et BD=F0. Fin EWRAM 02038C94, soit 29 548 octets libres. Fin des données IWRAM 0300613C, soit 7 620 octets pour la pile. Reconstruction complète et lien incrémental identiques. Les tests `test_realgame.py`, `test_sram_integrity.py` et `test_sram_roundtrip.py` passent. La construction PowerShell a été adaptée et reste à vérifier sous Windows.
+
+Le parcours mGBA part du premier emplacement après le Guardian. Il utilise les touches, sauvegarde par le menu et redémarre entre les étapes. Les durées des commandes sont calées sur cette ROM Linux et ces sauvegardes. Seule la première commande rejoue tout le trajet.
+
+```sh
+python3 tools/test_proto.py /chemin/savguardian.sav
+python3 tools/test_proto.py /chemin/savdoan.sav --start lab
+python3 tools/test_proto.py /chemin/savproto.sav --start proto
+python3 tools/test_proto.py /chemin/savrobo.sav --start reload
+```
+
+- Arris, scénario 53 à 55. La course respecte le bouton configuré, B par défaut. Attraper le rat avec A sur le trajet remontant, puis maintenir L+R et appuyer sur A au terminal droit. Dans la salle 0xD8, L+R est réservé au code et le raccourci du menu est indisponible. Le test vérifie la passerelle, le centre d’information, le retour après la séquence de Lavos puis la remise de la graine à Doan.
+- Labo 32. La GBA affiche la route de profil avec deux motos, les compteurs et les jauges. Le moteur natif gère les collisions, les accélérations et la victoire. La vue ne reproduit pas les rotations de caméra du moteur de bureau. Le résultat de la course reste en mémoire quand la carte réutilise la zone de la scène. Le test exige une victoire puis la sortie est 0xE1.
+- Proto 0xE2. Deux combats, réparation, validation du nom Robo avec START. Marle reste au terminal. Le test vérifie le scénario 60, les identifiants 0, 3, 2 (Crono, Robo, Lucca), le recrutement et le nom après redémarrage. La sauvegarde finale se trouve devant le dôme, chapitre *The Factory Ruins*. Marle conserve le nom AAAAA de la sauvegarde initiale. L’usine reste à tester.
+
+#### Mesures sur MiSTer GBA
+
+Chaque valeur correspond à un relevé de compteurs matériels converti en périodes de rafraîchissement. Les diagnostics gardent le rendu et l’audio actifs. Le parcours complet a été vérifié dans mGBA. Les chiffres ci-dessous mesurent des séquences isolées sur FPGA.
+
+| Séquence | Avant | Après | Variation |
+|---|---:|---:|---:|
+| Pont de Guardia, 90 mises à jour | 151 | 151 | stable |
+| Dragon Tank, 90 mises à jour | 378 | 365 | débit +3,6 % |
+| Initialisation de la course | 1 807 | 72 | durée −96,0 % |
+| Course, 90 mises à jour | 817 | 194 | débit ×4,21 |
+
+Les diagnostics Guardia `00f922745f` et `def982917f` comparent le rendu précédent et le cache des poses complètes de 16×16, avant les changements du labo. Le cache utilise 1 024 octets et conserve la vérification par tuile pour les écritures partielles. Cette mesure ne quantifie pas le combat de Proto.
+
+Les diagnostics de course `36f97e7b15` et `6306798d94` comparent la préparation des deux plans de 512×512 cases et le rendu GBA qui lit la route en ROM. L’ancien rendu omettait les motos. `RACE_BENCH=1 bash tools/build_linux.sh` produit `build/bench_race.gba`. Le diagnostic lance directement la scène, mesure le premier intervalle de boucle puis 90 intervalles après les 24 premières mises à jour de course. Attendre STAGE 00005. Les captures, sauvegardes et ROM restent hors Git.
 
 ### Guardian du dôme d’Arris
 
