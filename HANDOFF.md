@@ -86,6 +86,8 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ### Démarrage du DMA audio
 
+Le pont transmet la partie demandée par `SOUND_SONG_SECOND_PART` et sa variante `KEEP`. `SoundPlayAnew` repart de la partie mémorisée. Un diagnostic forcé ARM7TDMI démarre un morceau dont les deux tables diffèrent et vérifie les huit curseurs après la commande de seconde partie, le redémarrage, puis la commande de première partie. Le build et la régression mGBA passent. Le diagnostic ne valide pas la reprise à la position exacte sous `KEEP`. ROM de 17 434 692 octets et pile libre de 4 928 octets.
+
 Le pilote suit les relais vers une piste d'effet et les sauts conditionnés par le niveau musical. `SOUND_SONG_LEVEL` transmet ce niveau au séquenceur. Le démarrage d'un morceau le remet à zéro et l'anticipation du relâchement suit les mêmes branchements que la lecture. Build et régression mGBA passent. Ce parcours ne force pas les différentes valeurs de niveau. ROM de 17 434 612 octets, header 0x96/checksum 0xF0 et pile libre de 4 928 octets.
 
 La sélection d'un instrument charge maintenant ses quatre réglages ADSR avant toute commande qui en surcharge un seul. Chaque frappe de percussion prend les réglages de son instrument et la commande de réinitialisation relit l'instrument sélectionné. Cela évite de mélanger un nouveau réglage d'attaque avec les paramètres résiduels d'un autre instrument. Les courbes d'enveloppe GBA restent approximatives. Build et régression mGBA passent. ROM de 17 434 516 octets, header 0x96/checksum 0xF0 et pile libre de 4 928 octets.

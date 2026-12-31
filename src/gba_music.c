@@ -733,7 +733,7 @@ void gba_music_init(void)
      * call, while the producer fills half 1. Boot can take many frames. */
 }
 
-void gba_music_play(u8 song_id)
+void gba_music_play_part(u8 song_id, bool second_part)
 {
     if (song_id >= sound_song_count) {
         return;
@@ -756,7 +756,7 @@ void gba_music_play(u8 song_id)
     s_paused    = false;
 
     for (u32 i = 0; i < SONG_TRACKS; i++) {
-        u32 start = sound_songs[song_id].tracks[0][i];
+        u32 start = sound_songs[song_id].tracks[second_part ? 1 : 0][i];
         MusicTrack *t = &s_tracks[i];
         t->event_idx  = start;
         /* Event zero is a valid start; only NO_TRACK denotes absence. */
@@ -769,6 +769,11 @@ void gba_music_play(u8 song_id)
         update_track_gains(t);
     }
     s_playing = true;
+}
+
+void gba_music_play(u8 song_id)
+{
+    gba_music_play_part(song_id, false);
 }
 
 void gba_music_pause(bool pause)

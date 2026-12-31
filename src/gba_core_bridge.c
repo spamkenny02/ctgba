@@ -9,6 +9,7 @@
 #include <tonc.h>
 
 extern void gba_music_play(u8 song_id);
+extern void gba_music_play_part(u8 song_id, bool second_part);
 extern void gba_music_pause(bool pause);
 extern void gba_sfx_play(u8 sfx_id);
 
@@ -67,11 +68,13 @@ Buttons action_button(unsigned action)
 
 /* ---- sound/sound.h ---- */
 static u8 s_last_song = 0xFFu;
+static bool s_last_song_second_part;
 static bool s_song_playing = false;
 
 void SoundStart(void)
 {
     s_last_song = 0xFFu;
+    s_last_song_second_part = false;
     s_song_playing = false;
 }
 
@@ -82,6 +85,7 @@ void SoundRequest(u8 command, u8 value_1, u8 value_2, u8 value_3)
     if (command >= SOUND_SONG_SHORT && command <= 0x3Fu) {
         u8 song = (u8)(command - SOUND_SONG_SHORT);
         s_last_song = song;
+        s_last_song_second_part = false;
         s_song_playing = true;
         gba_music_play(song);
         return;
@@ -93,8 +97,10 @@ void SoundRequest(u8 command, u8 value_1, u8 value_2, u8 value_3)
     case SOUND_SONG_SECOND_PART_KEEP:
         if (value_1 != SOUND_NO_SONG) {
             s_last_song = value_1;
+            s_last_song_second_part = command == SOUND_SONG_SECOND_PART ||
+                                      command == SOUND_SONG_SECOND_PART_KEEP;
             s_song_playing = true;
-            gba_music_play(value_1);
+            gba_music_play_part(value_1, s_last_song_second_part);
         }
         break;
     case SOUND_EFFECT:
@@ -145,7 +151,7 @@ void SoundPlayAnew(void)
 {
     if (s_last_song != SOUND_NO_SONG) {
         gba_music_pause(false);
-        gba_music_play(s_last_song);
+        gba_music_play_part(s_last_song, s_last_song_second_part);
     }
 }
 
