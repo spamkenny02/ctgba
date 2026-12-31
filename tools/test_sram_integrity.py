@@ -211,7 +211,7 @@ def main():
         obj = WORK / name
         subprocess.run([
             gcc, "-mthumb", "-mthumb-interwork", "-mcpu=arm7tdmi", "-O2", "-Wall",
-            *inc, "-c", str(src), "-o", str(obj),
+            "-ffunction-sections", *inc, "-c", str(src), "-o", str(obj),
         ], check=True)
         objs.append(str(obj))
 
@@ -219,7 +219,7 @@ def main():
     gba_path = WORK / "sram_test.gba"
     subprocess.run([
         gcc, "-mthumb", "-mthumb-interwork", "-mcpu=arm7tdmi",
-        "-specs=gba.specs", *objs,
+        "-specs=gba.specs", "-Wl,--gc-sections", *objs,
         f"-L{LIBTONC / 'lib'}", "-ltonc", "-o", str(elf),
     ], check=True)
     subprocess.run([objcopy, "-O", "binary", str(elf), str(gba_path)], check=True)
