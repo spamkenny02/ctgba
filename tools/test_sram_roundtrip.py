@@ -1,13 +1,12 @@
-"""End-to-end SRAM CTS1 save -> cold restart -> CONTINUE test (no state edits).
+"""End-to-end SRAM CTS2 save -> cold restart -> CONTINUE test (no state edits).
 
 Starts a natural new game, finishes Mom/Lucca naming in Crono's House, opens
-MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS1 magic,
+MENU_MAIN, saves to slot 1 (game1.sav at SRAM+0x100), verifies the CTS2 magic,
 restarts a fresh emulator instance with the same SRAM bytes, chooses CONTINUER
 on the Title screen, and confirms the World map framework is restored.
 """
 import ctypes
 import struct
-from pathlib import Path
 
 from gba_probe import GbaProbe
 import headless_test as ht
@@ -91,11 +90,18 @@ def main():
         assert fw(p, p.snapshot()) == "MenuFrameWork", f"Could not open MENU_MAIN, got {fw(p, p.snapshot())}"
         p.gba.run(90)
         p.gba.screenshot("sram_01_menu_main.png")
-        # Main menu icon bar: [Equip] [Item] [Tech] [Settings] [Swap] [Save]
-        # Wait: wrap LEFT once from Equip -> Save (or 5x RIGHT)
-        for _ in range(5):
+        # Native menu enums: CHOICE_SAVING = 5, SCREEN_SAVING = 6.
+        for _ in range(12):
+            raw = p.snapshot()
+            choice = p.read_u8(p.syms["main_choice"], raw)
+            if choice == 5:
+                break
             p.gba.tap(ht.BTN_RIGHT, hold=8, wait=35)
+        else:
+            raise AssertionError(f"Could not select Save, main_choice={choice}")
         p.gba.tap(ht.BTN_A, hold=12, wait=120)
+        screen = p.read_u8(p.syms["menu_screen"], p.snapshot())
+        assert screen == 6, f"Could not open Save, menu_screen={screen}"
         p.gba.screenshot("sram_02_save_screen.png")
         # Confirm slot 1 (and overwrite if prompted)
         p.gba.tap(ht.BTN_A, hold=12, wait=120)
