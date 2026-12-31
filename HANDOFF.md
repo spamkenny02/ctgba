@@ -86,6 +86,10 @@ Tableau historique ; les validations et limites les plus récentes se trouvent a
 
 ## 5. Feuille de route pour le prochain LLM
 
+### Reprise après le correctif audio e6fb553
+
+Les deux parcours Robo passent à nouveau. Le test --enter-factory suit les coordonnées du groupe par lecture seule et tourne aux intersections avec les boutons du jeu. Depuis la sauvegarde fournie, le groupe entre dans Factory Ruins (0xE4) au scénario 60. Capture vérifiée dans build/tests/proto_factory_entry.png. La sauvegarde source reste devant Proto. Pour reprendre à l’entrée, lancer python tools/test_proto.py build/tests/robo_input.sav --start reload --enter-factory. Prochaine étape dans le jeu, explorer le premier étage de l’usine. Le correctif audio a été vérifié dans mGBA, la comparaison auditive sur console reste ouverte.
+
 ### Audio de l’intro après 7349410
 
 Sur la ROM précédente, six changements de page manquaient entre les images 1122 et 1182. Le mixeur ARM publie chaque page terminée, démarre à la ligne 178 et utilise directement les quatre échantillons précédents du tampon circulaire pour le filtre. Le titre termine les écritures des sprites avant de rendre la main au mixeur. Le premier signal apparaît à f155 dans les deux émulateurs. test_audio_clock.py couvre désormais 1920 pages consécutives du titre puis 1080 pages sur la route vers la maison. test_title_audio.py, test_realgame.py et test_title_intro.py --pixels passent, avec 1288 images RGB5 identiques après rotation et aucune dérive dans la comparaison des phases. Build Windows de 17 429 220 octets, en-tête 96/F0, EWRAM libre 15 404 octets et pile libre 4 192 octets. Vérifications sous mGBA, matériel réel à tester. Le changement de cadence rend les durées du trajet vers l’usine sensibles à la version de ROM. Point de reprise dans build/tests/robo_input.sav au scénario 60.

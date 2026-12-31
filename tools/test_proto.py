@@ -110,6 +110,33 @@ def proto(p):
     check(p, "factory", "World", 60)
 
 
+def enter_factory_from_proto(p):
+    # ARM offsets of game.travel.walkers[0].x and .y. Poll the actual
+    # position so that audio IRQ cost does not determine where we turn.
+    x = p.syms["game"] + 1198
+    y = x + 2
+    for button, axis, target in (
+        (ht.BTN_DOWN, y, 432), (ht.BTN_RIGHT, x, 952),
+        (ht.BTN_UP, y, 360), (ht.BTN_LEFT, x, 904),
+        (ht.BTN_UP, y, 296), (ht.BTN_RIGHT, x, 928),
+        (ht.BTN_UP, y, 288), (ht.BTN_LEFT, x, 920),
+    ):
+        increasing = button in (ht.BTN_DOWN, ht.BTN_RIGHT)
+        p.gba.keys.add(button)
+        try:
+            for _ in range(500):
+                p.gba.run(4)
+                value = p.read_u16(axis)
+                if (increasing and value >= target) or (not increasing and value <= target):
+                    break
+            else:
+                raise AssertionError(f"Factory route stopped at {value}, expected {target}")
+        finally:
+            p.gba.keys.discard(button)
+        p.gba.run(60)
+    p.gba.tap(ht.BTN_A, hold=80, wait=1500)
+
+
 def replay(data, segment, enter_factory=False):
     assert data[256:260] == b"CTS2"
     p = GbaProbe()
@@ -121,7 +148,7 @@ def replay(data, segment, enter_factory=False):
             team(p, check(p, "reload", "World", 60))
             if enter_factory:
                 # Approach the marked half-tile from the east.
-                route(p, "700 d100 r610 u490 l470 u860 r250 u140 l50 120 l50 120 a80 1500")
+                enter_factory_from_proto(p)
                 team(p, check(p, "factory_entry", "Field", 60, 0xe4))
                 return
             route(p, "700 d100 100 !LR40 720")
